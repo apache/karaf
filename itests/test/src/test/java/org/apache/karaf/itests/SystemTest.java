@@ -35,7 +35,8 @@ public class SystemTest extends BaseTest {
 
     @Test
     public void nameCommand() throws Exception {
-        String nameOutput = executeCommand("system:name");
+        String nameOutput = executeCommand("system:name",
+                new RolePrincipal("admin"), new RolePrincipal("manager"), new RolePrincipal("viewer"));
         System.out.println(nameOutput);
         assertEquals("root", nameOutput.trim());
     }
@@ -62,7 +63,8 @@ public class SystemTest extends BaseTest {
 
     @Test
     public void frameworkCommand() throws Exception {
-        assertContains("felix", executeCommand("system:framework"));
+        assertContains("felix", executeCommand("system:framework",
+                new RolePrincipal("admin"), new RolePrincipal("manager"), new RolePrincipal("viewer")));
     }
 
     @Test
