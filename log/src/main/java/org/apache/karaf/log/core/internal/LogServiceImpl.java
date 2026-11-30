@@ -108,13 +108,7 @@ public class LogServiceImpl implements LogService, PaxAppender {
         }
 
         // Get config
-        Configuration cfg;
-        try {
-            cfg = getConfiguration();
-        } catch (IllegalStateException e) {
-            // Configuration Admin may already be unavailable during framework shutdown.
-            return;
-        }
+        Configuration cfg = getConfiguration();
         Dictionary<String, Object> props = cfg.getProcessedProperties(null);
         // Update
         getDelegate(props).setLevel(logger, level);

@@ -28,10 +28,15 @@ import org.osgi.framework.BundleContext;
 import org.osgi.framework.ServiceReference;
 import org.osgi.util.tracker.ServiceTracker;
 import org.osgi.util.tracker.ServiceTrackerCustomizer;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 @Command(scope = "log", name = "tail", description = "Continuously display log entries. Use ctrl-c to quit this command")
 @Service
 public class LogTail extends DisplayLog {
+    private static final Logger LOGGER = LoggerFactory.getLogger(LogTail.class);
+    private static final String SSHD_LOGGER = "org.apache.sshd";
+
     @Reference
     Session session;
 
@@ -74,9 +79,6 @@ public class LogTail extends DisplayLog {
      * Track LogService dynamically so we can react when the log core bundle stops even while we block for the tail
      */
     private final class LogServiceTracker extends ServiceTracker<LogService, LogService> {
-
-        private final static String SSHD_LOGGER = "org.apache.sshd";
-
         private final PaxAppender appender;
 
         private String sshdLoggerLevel;
@@ -99,16 +101,25 @@ public class LogTail extends DisplayLog {
     
         @Override
         public void removedService(ServiceReference<LogService> reference, LogService service) {
-            if (sshdLoggerLevel != null) {
-                try {
-                    service.setLevel(SSHD_LOGGER, sshdLoggerLevel);
-                } catch (IllegalStateException e) {
-                    // Configuration Admin may already be unavailable during framework shutdown.
-                }
-            }
-            service.removeAppender(appender);
-            stopTail();
+            restoreLevelAndRemoveAppender(service, appender, sshdLoggerLevel, LogTail.this::stopTail);
         }
     }
 
+    static void restoreLevelAndRemoveAppender(LogService service, PaxAppender appender,
+                                               String sshdLoggerLevel, Runnable stopTail) {
+        try {
+            if (sshdLoggerLevel != null) {
+                try {
+                    service.setLevel(SSHD_LOGGER, sshdLoggerLevel);
+                } catch (RuntimeException e) {
+                    // The log core bundle may release ConfigAdmin before unregistering LogService.
+                    LOGGER.warn("Unable to restore the {} logger level to {}: {}", SSHD_LOGGER,
+                            sshdLoggerLevel, e.getMessage());
+                }
+            }
+        } finally {
+            service.removeAppender(appender);
+            stopTail.run();
+        }
+    }
 }
