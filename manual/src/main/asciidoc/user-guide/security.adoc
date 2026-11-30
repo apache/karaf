@@ -506,7 +506,11 @@ By default, Apache Karaf defines the following commands ACLs:
  can be executed by any user.
 * `etc/org.apache.karaf.command.acl.shell.cfg` configuration file defines the ACL for `shell:*` and "direct" commands.
  Only the users with `admin` role can execute `shell:edit`, `shell:exec`, `shell:new`, and `shell:java` commands.
- The other `shell:*` commands can be executed by any user.
+ The file reading, file writing and URL fetching built-ins are also restricted to the `admin` role: `shell:cat`, `shell:grep`,
+ `shell:sort`, `shell:head`, `shell:tail`, `shell:wc`, `shell:less`, `shell:ls`, `shell:tac`, `shell:source` and `shell:history`.
+ Without this, any user able to log in (including a `viewer`) could read `etc/users.properties` (clear text passwords by default),
+ `etc/host.key` or any other file the Karaf process can access, fetch `file:`/`http(s):` URLs (`shell:cat`, `shell:sort`, `shell:source`),
+ or write arbitrary files (`shell:tac`, `shell:history`). The other `shell:*` commands can be executed by any user.
 * `etc/org.apache.karaf.command.acl.system.cfg` configuration file defines the ACL for `system:*` commands.
  Only the users with `admin` role can execute `system:property` and `system:shutdown` commands. Users with `manager` role can call `system:start-level` above 100, otherwise `admin` role is required. Also users with `viewer` role can obtain the current start-level.
  The other `system:*` commands can be executed by any user.
