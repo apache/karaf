@@ -101,25 +101,20 @@ public class LogTail extends DisplayLog {
     
         @Override
         public void removedService(ServiceReference<LogService> reference, LogService service) {
-            restoreLevelAndRemoveAppender(service, appender, sshdLoggerLevel, LogTail.this::stopTail);
-        }
-    }
-
-    static void restoreLevelAndRemoveAppender(LogService service, PaxAppender appender,
-                                               String sshdLoggerLevel, Runnable stopTail) {
-        try {
-            if (sshdLoggerLevel != null) {
-                try {
-                    service.setLevel(SSHD_LOGGER, sshdLoggerLevel);
-                } catch (RuntimeException e) {
-                    // The log core bundle may release ConfigAdmin before unregistering LogService.
-                    LOGGER.warn("Unable to restore the {} logger level to {}: {}", SSHD_LOGGER,
-                            sshdLoggerLevel, e.getMessage());
+            try {
+                if (sshdLoggerLevel != null) {
+                    try {
+                        service.setLevel(SSHD_LOGGER, sshdLoggerLevel);
+                    } catch (RuntimeException e) {
+                        // The log core bundle may release ConfigAdmin before unregistering LogService.
+                        LOGGER.warn("Unable to restore the {} logger level to {}",
+                                SSHD_LOGGER, sshdLoggerLevel, e);
+                    }
                 }
+            } finally {
+                service.removeAppender(appender);
+                stopTail();
             }
-        } finally {
-            service.removeAppender(appender);
-            stopTail.run();
         }
     }
 }
