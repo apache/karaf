@@ -26,7 +26,10 @@ la = { bundle:list -t 0 $args } ;
 ls = { service:list $args } ;
 cl = { config:list "(service.pid=$args)" } ;
 halt = { system:shutdown -h -f $args } ;
-help = { *:help $args | more } ;
+// help does not pipe through the pager by default: shell:less (aliased by 'more') is
+// restricted to the admin role, so a non-admin 'help | more' would otherwise fail. Admins
+// can still page explicitly, e.g. 'help $args | more'.
+help = { *:help $args } ;
 man = { help $args } ;
 log:list = { log:get ALL } ;
 service:get = { $.context getService ($.context getServiceReference $args) };

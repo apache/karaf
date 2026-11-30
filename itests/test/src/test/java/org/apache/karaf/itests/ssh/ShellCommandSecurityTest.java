@@ -13,6 +13,11 @@
  */
 package org.apache.karaf.itests.ssh;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
+
+import org.junit.Assert;
+import org.junit.Assume;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.ops4j.pax.exam.junit.PaxExam;
@@ -47,5 +52,83 @@ public class ShellCommandSecurityTest extends SshCommandTestBase {
         assertCommand("karaf", "shell:exec", Result.OK);
         assertCommand("karaf", "shell:new", Result.OK);
         assertCommand("karaf", "shell:java", Result.OK);
+    }
+
+    /**
+     * The Gogo/shell file reading, file writing and URL fetching built-ins must be restricted to
+     * the admin role. Otherwise any user who can log in (including a viewer) could read
+     * etc/users.properties, etc/host.key or any other file the Karaf process can access, fetch
+     * file:/http(s): URLs (SSRF) via shell:cat/shell:sort/shell:source, or write arbitrary files
+     * via shell:tac/shell:history.
+     */
+    @Test
+    public void testShellFileCommandSecurityViaSsh() throws Exception {
+        // Skip on Windows where PTY output can be garbled,
+        // when upgrading to Junit5, this can be replaced with @DisabledOnOs(OS.WINDOWS)
+        Assume.assumeFalse(System.getProperty("os.name", "").toLowerCase().contains("win"));
+
+        String manageruser = "man" + System.nanoTime() + "_" + counter++;
+        String vieweruser = "view" + System.nanoTime() + "_" + counter++;
+
+        addUsers(manageruser, vieweruser);
+
+        String[] fileCommands = {
+            "shell:cat", "shell:grep", "shell:sort", "shell:head", "shell:tail", "shell:wc",
+            "shell:less", "shell:ls", "shell:tac", "shell:source", "shell:history"
+        };
+
+        // Neither a viewer nor a manager may invoke these commands
+        for (String command : fileCommands) {
+            assertCommand(vieweruser, command, Result.NOT_FOUND);
+            assertCommand(manageruser, command, Result.NOT_FOUND);
+        }
+
+        // An admin is not blocked (--help short-circuits before reading stdin or a file)
+        assertCommand("karaf", "shell:grep --help", Result.OK);
+        assertCommand("karaf", "shell:sort --help", Result.OK);
+        assertCommand("karaf", "shell:head --help", Result.OK);
+        assertCommand("karaf", "shell:tail --help", Result.OK);
+        assertCommand("karaf", "shell:wc --help", Result.OK);
+        assertCommand("karaf", "shell:less --help", Result.OK);
+        assertCommand("karaf", "shell:ls --help", Result.OK);
+        assertCommand("karaf", "shell:source --help", Result.OK);
+        assertCommand("karaf", "shell:history --help", Result.OK);
+
+        // Reading a file: a viewer and a manager must not get the contents, an admin may
+        Path secret = Files.createTempFile("karaf-shell-read-test", ".txt");
+        String secretValue = "TOP_SECRET_" + System.nanoTime();
+        Files.writeString(secret, secretValue);
+        try {
+            String viewerCat = assertCommand(vieweruser, "shell:cat " + secret.toAbsolutePath(), Result.NOT_FOUND);
+            Assert.assertFalse("Viewer must not read file contents via shell:cat: " + viewerCat,
+                    viewerCat.contains(secretValue));
+
+            assertCommand(manageruser, "shell:cat " + secret.toAbsolutePath(), Result.NOT_FOUND);
+
+            String adminCat = assertCommand("karaf", "shell:cat " + secret.toAbsolutePath(), Result.OK);
+            Assert.assertTrue("Admin should read file contents via shell:cat: " + adminCat,
+                    adminCat.contains(secretValue));
+        } finally {
+            Files.deleteIfExists(secret);
+        }
+
+        // Writing a file: a viewer and a manager must not create it, an admin may
+        Path tempDir = Files.createTempDirectory("karaf-shell-write-test");
+        Path targetFile = tempDir.resolve("tac-test.txt");
+        try {
+            assertCommand(vieweruser, "echo VIEWER_TAC | tac " + targetFile.toAbsolutePath(), Result.NOT_FOUND);
+            Assert.assertFalse("Viewer must not write a file via shell:tac", Files.exists(targetFile));
+
+            assertCommand(manageruser, "echo MANAGER_TAC | tac " + targetFile.toAbsolutePath(), Result.NOT_FOUND);
+            Assert.assertFalse("Manager must not write a file via shell:tac", Files.exists(targetFile));
+
+            assertCommand("karaf", "echo ADMIN_TAC_OK | tac " + targetFile.toAbsolutePath(), Result.OK);
+            Assert.assertTrue("Admin should be able to write a file via shell:tac", Files.exists(targetFile));
+            Assert.assertTrue("The file written by shell:tac should contain the expected content",
+                    Files.readString(targetFile).contains("ADMIN_TAC_OK"));
+        } finally {
+            Files.deleteIfExists(targetFile);
+            Files.deleteIfExists(tempDir);
+        }
     }
 }

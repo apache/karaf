@@ -133,6 +133,17 @@
             java = admin
             .invoke = admin
             .redirect = admin
+            cat = admin
+            grep = admin
+            sort = admin
+            head = admin
+            tail = admin
+            wc = admin
+            less = admin
+            ls = admin
+            tac = admin
+            source = admin
+            history = admin
         </config>
         <config name="org.apache.karaf.command.acl.scope_bundle">
             #
