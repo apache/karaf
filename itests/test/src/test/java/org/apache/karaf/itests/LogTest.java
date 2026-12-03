@@ -85,20 +85,34 @@ public class LogTest extends BaseTest {
     public void setGetDebugAndClear() throws Exception {
         assertSetLevel("DEBUG");
         assertSetLevel("INFO");
-        System.out.println(executeCommand("log:clear"));
-        String displayOutput = executeCommand("log:display").trim();
-        assertTrue("Should be empty but was: " + displayOutput, displayOutput.trim().isEmpty());
+        assertEventuallyCleared(() -> executeCommand("log:display"));
     }
 
     @Test
     public void setGetDebugAndClearAlias() throws Exception {
         assertSetLevel("DEBUG");
         assertSetLevel("INFO");
-        System.out.println(executeCommand("log:clear"));
-        String displayOutput = executeAlias("ld", ALIAS_COMMAND_TIMEOUT, NO_WAIT, false).trim();
-        assertTrue("Should be empty but was: " + displayOutput, displayOutput.trim().isEmpty());
+        assertEventuallyCleared(() -> executeAlias("ld", ALIAS_COMMAND_TIMEOUT, NO_WAIT, false));
     }
-    
+
+    private void assertEventuallyCleared(Supplier<String> display) throws InterruptedException {
+        // log:get (used by assertSetLevel) reads the level back from ConfigAdmin, which log:set updates right away,
+        // but pax-logging applies the new configuration later, on the CM Configuration Updater thread, and only then
+        // logs "Sending Event Admin notification (configuration successful)". That line can be written right after
+        // log:clear, so clear again until the log stays empty: if log:clear doesn't work, it never gets empty.
+        long deadline = System.currentTimeMillis() + LEVEL_APPLIED_TIMEOUT;
+        String last;
+        while (true) {
+            System.out.println(executeCommand("log:clear"));
+            last = display.get().trim();
+            if (last.isEmpty() || System.currentTimeMillis() > deadline) {
+                break;
+            }
+            Thread.sleep(100);
+        }
+        assertTrue("Should be empty but was: " + last, last.isEmpty());
+    }
+
     public void assertSetLevel(String level) throws InterruptedException {
         System.out.println(executeCommand("log:set " + level));
         // log:set updates the pax-logging configuration asynchronously (ConfigAdmin update, then pax-logging
