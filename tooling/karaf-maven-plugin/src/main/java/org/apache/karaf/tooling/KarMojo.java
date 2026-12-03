@@ -189,7 +189,7 @@ public class KarMojo extends MojoSupport {
                 Artifact artifactTemp = resourceToArtifact(file, false);
                 if (!fileResolved.exists()) {
                     try {
-                        artifactResolver.resolve(artifactTemp, remoteRepos, localRepo);
+                        resolve(artifactTemp, remoteRepos);
                         fileResolved = artifactTemp.getFile();
                     } catch (ArtifactResolutionException e) {
                         getLog().error("Artifact was not resolved", e);
@@ -328,7 +328,7 @@ public class KarMojo extends MojoSupport {
             }
 
             for (Artifact artifact : bundles) {
-                artifactResolver.resolve(artifact, remoteRepos, localRepo);
+                resolve(artifact, remoteRepos);
 
                 //TODO this may not be reasonable, but... resolved snapshot artifacts have timestamped versions
                 //which do not work in startup.properties.

@@ -479,7 +479,7 @@ public class RunMojo extends MojoSupport {
                 Artifact artifactTemp = resourceToArtifact(file, false);
                 if (!fileResolved.exists()) {
                     try {
-                        artifactResolver.resolve(artifactTemp, remoteRepos, localRepo);
+                        resolve(artifactTemp, remoteRepos);
                         fileResolved = artifactTemp.getFile();
                     } catch (ArtifactResolutionException e) {
                         getLog().error("Artifact was not resolved", e);

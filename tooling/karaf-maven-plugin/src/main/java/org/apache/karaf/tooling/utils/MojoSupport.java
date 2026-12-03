@@ -30,13 +30,16 @@ import java.util.List;
 import java.util.Map;
 
 import org.apache.karaf.util.StreamUtils;
+import org.apache.maven.RepositoryUtils;
 import org.apache.maven.artifact.Artifact;
 import org.apache.maven.artifact.factory.ArtifactFactory;
 import org.apache.maven.artifact.metadata.ArtifactMetadataSource;
 import org.apache.maven.artifact.repository.ArtifactRepository;
-import org.apache.maven.artifact.repository.DefaultArtifactRepository;
+import org.apache.maven.artifact.repository.ArtifactRepositoryPolicy;
+import org.apache.maven.artifact.repository.MavenArtifactRepository;
 import org.apache.maven.artifact.repository.layout.DefaultRepositoryLayout;
-import org.apache.maven.artifact.resolver.ArtifactResolver;
+import org.apache.maven.artifact.resolver.ArtifactNotFoundException;
+import org.apache.maven.artifact.resolver.ArtifactResolutionException;
 import org.apache.maven.artifact.versioning.InvalidVersionSpecificationException;
 import org.apache.maven.artifact.versioning.VersionRange;
 import org.apache.maven.execution.MavenSession;
@@ -47,11 +50,15 @@ import org.apache.maven.plugin.MojoExecutionException;
 import org.apache.maven.plugins.annotations.Component;
 import org.apache.maven.plugins.annotations.Parameter;
 import org.apache.maven.project.MavenProject;
-import org.apache.maven.project.MavenProjectBuilder;
 import org.apache.maven.project.MavenProjectHelper;
+import org.apache.maven.project.ProjectBuilder;
 import org.apache.maven.project.ProjectBuildingException;
 import org.apache.maven.settings.Proxy;
 import org.codehaus.plexus.PlexusContainer;
+import org.eclipse.aether.RepositorySystem;
+import org.eclipse.aether.RepositorySystemSession;
+import org.eclipse.aether.resolution.ArtifactRequest;
+import org.eclipse.aether.resolution.ArtifactResult;
 
 @SuppressWarnings({"deprecation", "rawtypes", "unchecked"})
 public abstract class MojoSupport extends AbstractMojo {
@@ -75,7 +82,7 @@ public abstract class MojoSupport extends AbstractMojo {
     protected File workDirectory;
 
     @Component
-    protected MavenProjectBuilder projectBuilder;
+    protected ProjectBuilder projectBuilder;
 
     @Parameter(defaultValue = "${localRepository}")
     protected ArtifactRepository localRepo;
@@ -87,7 +94,7 @@ public abstract class MojoSupport extends AbstractMojo {
     protected ArtifactMetadataSource artifactMetadataSource;
 
     @Component
-    protected ArtifactResolver artifactResolver;
+    protected RepositorySystem repositorySystem;
 
     @Component
     protected ArtifactFactory factory;
@@ -282,10 +289,16 @@ public abstract class MojoSupport extends AbstractMojo {
             if (paramIndex >= 0) {
                 repoUrl = repoUrl.substring(0, paramIndex);
             }
-            repo = new DefaultArtifactRepository(
+            ArtifactRepositoryPolicy policy = new ArtifactRepositoryPolicy(
+                    true,
+                    ArtifactRepositoryPolicy.UPDATE_POLICY_ALWAYS,
+                    ArtifactRepositoryPolicy.CHECKSUM_POLICY_IGNORE);
+            repo = new MavenArtifactRepository(
                     repoUrl,
                     repoUrl,
-                    new DefaultRepositoryLayout());
+                    new DefaultRepositoryLayout(),
+                    policy,
+                    policy);
             org.apache.maven.repository.Proxy mavenProxy = configureProxyToInlineRepo();
             if (mavenProxy != null) {
                 repo.setProxy(mavenProxy);
@@ -345,6 +358,59 @@ public abstract class MojoSupport extends AbstractMojo {
         } else {
             return null;
         }
+    }
+
+    /**
+     * Resolve the given artifact from the given remote repositories and attach the resolved file to it.
+     *
+     * @param artifact The artifact to resolve.
+     * @param remoteRepositories The remote repositories to resolve from.
+     * @throws ArtifactResolutionException If the resolution fails.
+     * @throws ArtifactNotFoundException If the artifact can't be found.
+     */
+    protected void resolve(Artifact artifact, List<ArtifactRepository> remoteRepositories)
+            throws ArtifactResolutionException, ArtifactNotFoundException {
+        if (artifact == null) {
+            return;
+        }
+        if (Artifact.SCOPE_SYSTEM.equals(artifact.getScope())) {
+            File systemFile = artifact.getFile();
+            if (systemFile == null) {
+                throw new ArtifactNotFoundException("System artifact: " + artifact + " has no file attached", artifact);
+            }
+            if (!systemFile.exists()) {
+                throw new ArtifactNotFoundException("System artifact: " + artifact + " not found in path: " + systemFile, artifact);
+            }
+            if (!systemFile.isFile()) {
+                throw new ArtifactNotFoundException("System artifact: " + artifact + " is not a file: " + systemFile, artifact);
+            }
+            artifact.setResolved(true);
+            return;
+        }
+        if (artifact.isResolved()) {
+            return;
+        }
+        RepositorySystemSession session = mavenSession.getRepositorySession();
+        ArtifactRequest request = new ArtifactRequest();
+        request.setArtifact(RepositoryUtils.toArtifact(artifact));
+        request.setRepositories(RepositoryUtils.toRepos(remoteRepositories));
+        // an artifact always points at the local repository, whether resolved or not
+        String path = session.getLocalRepositoryManager().getPathForLocalArtifact(request.getArtifact());
+        artifact.setFile(new File(session.getLocalRepositoryManager().getRepository().getBasedir(), path));
+        ArtifactResult result;
+        try {
+            result = repositorySystem.resolveArtifact(session, request);
+        } catch (org.eclipse.aether.resolution.ArtifactResolutionException e) {
+            if (e.getCause() instanceof org.eclipse.aether.transfer.ArtifactNotFoundException) {
+                ArtifactNotFoundException notFound = new ArtifactNotFoundException(e.getMessage(), artifact);
+                notFound.initCause(e);
+                throw notFound;
+            }
+            throw new ArtifactResolutionException(e.getMessage(), artifact, remoteRepositories, e);
+        }
+        artifact.selectVersion(result.getArtifact().getVersion());
+        artifact.setFile(result.getArtifact().getFile());
+        artifact.setResolved(true);
     }
 
     protected void copy(File sourceFile, File destFile) {
