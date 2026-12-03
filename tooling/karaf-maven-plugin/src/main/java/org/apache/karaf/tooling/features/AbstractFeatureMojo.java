@@ -162,7 +162,7 @@ public abstract class AbstractFeatureMojo extends MojoSupport {
             List<ArtifactRepository> usedRemoteRepos = artifact.getRepository() != null ? 
                     Collections.singletonList(artifact.getRepository())
                     : remoteRepos;
-            artifactResolver.resolve(artifact, usedRemoteRepos, localRepo);
+            resolve(artifact, usedRemoteRepos);
         } catch (Exception e) {
             if (failOnArtifactResolutionError) {
                 throw new RuntimeException("Can't resolve artifact " + artifact, e);
