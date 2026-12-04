@@ -153,7 +153,7 @@ public class RepositoryImpl implements Repository {
 
     private void unmarshal(InputStream inputStream, boolean resolved, boolean validate) throws Exception {
         if (JacksonUtil.isJson(uri.toASCIIString())) {
-            features = resolved ? JacksonUtil.unmarshal(inputStream) : JacksonUtil.unmarshal(uri.toASCIIString());
+            features = resolved ? JacksonUtil.unmarshal(uri.toASCIIString(), inputStream) : JacksonUtil.unmarshal(uri.toASCIIString());
         } else {
             features = JaxbUtil.unmarshal(uri.toASCIIString(), inputStream, validate);
         }
