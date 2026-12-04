@@ -70,7 +70,7 @@ public class JacksonUtil {
         return unmarshal(null, inputStream);
     }
 
-    private static Features unmarshal(String uri, InputStream inputStream) throws IOException {
+    public static Features unmarshal(String uri, InputStream inputStream) throws IOException {
         Features features = mapper.readValue(inputStream, Features.class);
         features.postUnmarshall(uri);
         return features;
