@@ -19,6 +19,7 @@
 package org.apache.karaf.shell.impl.console;
 
 import java.io.File;
+import java.io.IOError;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.PrintStream;
@@ -491,6 +492,11 @@ public class ConsoleSessionImpl implements Session {
             // Re-prompt instead of exiting the shell.
             LOGGER.debug("Completion on empty line triggered known JLine edge case", e);
             command = "";
+        } catch (IOError e) {
+            // JLine reports a failing terminal (e.g. a closed SSH channel) as IOError. Prompting again would
+            // fail the same way and loop forever, so end the session.
+            LOGGER.debug("Terminal failed, closing the session", e);
+            command = null;
         } catch (Throwable t) {
             ShellUtil.logException(this, t);
             command = "";
