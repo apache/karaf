@@ -498,8 +498,14 @@ public class ConsoleSessionImpl implements Session {
             LOGGER.debug("Terminal failed, closing the session", e);
             command = null;
         } catch (Throwable t) {
-            ShellUtil.logException(this, t);
-            command = "";
+            if (!running) {
+                // close() was called from another thread (e.g. the SSH channel went away) and closed the terminal
+                LOGGER.debug("Console session closed while reading a command", t);
+                command = null;
+            } else {
+                ShellUtil.logException(this, t);
+                command = "";
+            }
         } finally {
             reading.set(false);
         }
