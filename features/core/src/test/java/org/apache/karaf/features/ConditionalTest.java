@@ -20,6 +20,8 @@ import static org.hamcrest.Matchers.contains;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertThat;
 
+import java.net.URI;
+
 import org.apache.karaf.features.internal.service.RepositoryImpl;
 import org.junit.Test;
 
@@ -34,6 +36,22 @@ public class ConditionalTest {
     @Test
     public void testLoadJson() throws Exception {
         verify(new RepositoryImpl(getClass().getResource("internal/service/f06.json").toURI()));
+    }
+
+    @Test
+    public void testLoadThroughOpener() throws Exception {
+        verifyOpened(getClass().getResource("internal/service/f06.xml").toURI());
+    }
+
+    @Test
+    public void testLoadJsonThroughOpener() throws Exception {
+        verifyOpened(getClass().getResource("internal/service/f06.json").toURI());
+    }
+
+    private static void verifyOpened(URI uri) {
+        RepositoryImpl r = new RepositoryImpl(uri, false, opened -> opened.toURL().openStream());
+        verify(r);
+        assertEquals(uri.toString(), r.getFeatures()[0].getRepositoryUrl());
     }
 
     private static void verify(RepositoryImpl r) {
