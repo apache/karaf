@@ -16,10 +16,38 @@
  */
 package org.apache.karaf.features.internal.model;
 
+import java.io.ByteArrayInputStream;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+
 import org.junit.Assert;
 import org.junit.Test;
 
 public class JsonTest {
+
+    private static final byte[] UTF8_BOM = { (byte) 0xEF, (byte) 0xBB, (byte) 0xBF };
+
+    @Test
+    public void testByteOrderMark() throws Exception {
+        byte[] json;
+        try (InputStream in = getClass().getResourceAsStream("/org/apache/karaf/features/repo.json")) {
+            json = in.readAllBytes();
+        }
+        byte[] withBom = withBom(json);
+
+        Assert.assertTrue(JacksonUtil.isJson(new ByteArrayInputStream(withBom)));
+        Assert.assertEquals("test", JacksonUtil.unmarshal(new ByteArrayInputStream(withBom)).getName());
+
+        byte[] xml = "<features name=\"test\"/>".getBytes(StandardCharsets.UTF_8);
+        Assert.assertFalse(JacksonUtil.isJson(new ByteArrayInputStream(withBom(xml))));
+    }
+
+    private static byte[] withBom(byte[] content) {
+        byte[] result = new byte[UTF8_BOM.length + content.length];
+        System.arraycopy(UTF8_BOM, 0, result, 0, UTF8_BOM.length);
+        System.arraycopy(content, 0, result, UTF8_BOM.length, content.length);
+        return result;
+    }
 
     @Test
     public void testUnmarshall() throws Exception {
