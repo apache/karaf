@@ -13,6 +13,13 @@
  */
 package org.apache.karaf.itests.ssh;
 
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+
+import org.junit.Assert;
+import org.junit.Assume;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.ops4j.pax.exam.junit.PaxExam;
@@ -47,5 +54,36 @@ public class ShellCommandSecurityTest extends SshCommandTestBase {
         assertCommand("karaf", "shell:exec", Result.OK);
         assertCommand("karaf", "shell:new", Result.OK);
         assertCommand("karaf", "shell:java", Result.OK);
+    }
+
+    @Test
+    public void testShellAliasPersistSecurityViaSsh() throws Exception {
+        // Skip on Windows where PTY output can be garbled,
+        // when upgrading to Junit5, this can be replaced with @DisabledOnOs(OS.WINDOWS)
+        // TODO: remove this once we have a better solution for PTY output on Windows
+        Assume.assumeFalse(System.getProperty("os.name", "").toLowerCase().contains("win"));
+        String vieweruser = "view" + System.nanoTime() + "_" + counter++;
+        // Note: the ACL regex matches against the whole argument list, so the alias definition
+        // must not itself contain "-p" or it would coincidentally match the persist rule.
+        String marker = "aclviewer" + System.nanoTime();
+        String definition = "\"" + marker + " = { shell:date }\"";
+
+        addViewer(vieweruser);
+
+        // Without --persist, an alias only lives in the caller's own session: still open to viewer.
+        assertCommand(vieweruser, "shell:alias " + definition, Result.OK);
+        // --persist appends to etc/shell.init.script, which every new console session runs with
+        // the roles of the user logging in: admin only, in every spelling the parser accepts.
+        assertCommand(vieweruser, "shell:alias -p " + definition, Result.NO_CREDENTIALS);
+        assertCommand(vieweruser, "shell:alias --persist " + definition, Result.NO_CREDENTIALS);
+        assertCommand(vieweruser, "shell:alias --persist=true " + definition, Result.NO_CREDENTIALS);
+        Path initScript = Paths.get(System.getProperty("karaf.etc"), "shell.init.script");
+        Assert.assertFalse("A viewer must not be able to persist an alias in " + initScript,
+                new String(Files.readAllBytes(initScript), StandardCharsets.UTF_8).contains(marker));
+
+        // The admin role may persist aliases. Use --help so nothing is actually written to
+        // etc/shell.init.script; this test only cares about the ACL decision.
+        assertCommand("karaf", "shell:alias " + definition, Result.OK);
+        assertCommand("karaf", "shell:alias -p --help", Result.OK);
     }
 }
