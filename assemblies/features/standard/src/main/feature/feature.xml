@@ -164,6 +164,13 @@ repo-add[/.*[-][i].*/] = admin
 repo-add = viewer
 repo-remove[/.*[-][u].*/] = admin
 repo-remove = viewer
+#
+# export-bundles copies the bundles of a feature into a directory chosen by the caller, with
+# the file system permissions of the Karaf process. Writing bundles into the Karaf installation
+# (for instance the deploy folder) has the same effect as feature:install, so it is gated to
+# admin like install.
+#
+export-bundles = admin
             </config>
             <bundle start-level="30">mvn:org.apache.karaf.features/org.apache.karaf.features.command/${project.version}</bundle>
         </conditional>
@@ -695,6 +702,38 @@ update = manager
         <library export="true" type="boot">
             mvn:org.apache.karaf.diagnostic/org.apache.karaf.diagnostic.boot/${project.version}
         </library>
+        <conditional>
+            <condition>shell</condition>
+            <config name="org.apache.karaf.command.acl.dev">
+################################################################################
+#
+#    Licensed to the Apache Software Foundation (ASF) under one or more
+#    contributor license agreements.  See the NOTICE file distributed with
+#    this work for additional information regarding copyright ownership.
+#    The ASF licenses this file to You under the Apache License, Version 2.0
+#    (the "License"); you may not use this file except in compliance with
+#    the License.  You may obtain a copy of the License at
+#
+#       http://www.apache.org/licenses/LICENSE-2.0
+#
+#    Unless required by applicable law or agreed to in writing, software
+#    distributed under the License is distributed on an "AS IS" BASIS,
+#    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+#    See the License for the specific language governing permissions and
+#    limitations under the License.
+#
+################################################################################
+
+#
+# This configuration file defines the ACLs for commands in the dev subshell
+#
+# dump-create writes a zip archive (or a directory) at a path chosen by the caller, with the
+# file system permissions of the Karaf process, replacing any existing file at that path. The
+# dump also includes a heap dump of the JVM by default. It is gated to admin.
+#
+dump-create = admin
+            </config>
+        </conditional>
     </feature>
 
     <feature name="instance" description="Provide Instance support" version="${project.version}">
