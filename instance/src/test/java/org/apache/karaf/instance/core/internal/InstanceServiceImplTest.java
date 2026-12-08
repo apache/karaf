@@ -297,6 +297,22 @@ public class InstanceServiceImplTest {
     }
 
     @Test
+    public void testCreateTmpDir() throws Exception {
+        File location = tempFolder.newFolder("instance");
+        File tmpDir = new File(new File(location, "data"), "tmp");
+        assertFalse(tmpDir.exists());
+
+        assertEquals(tmpDir.getCanonicalFile(), InstanceServiceImpl.createTmpDir(location));
+        assertTrue(tmpDir.isDirectory());
+
+        // an existing tmp directory is kept as is
+        File marker = new File(tmpDir, "marker");
+        assertTrue(marker.createNewFile());
+        assertEquals(tmpDir.getCanonicalFile(), InstanceServiceImpl.createTmpDir(location));
+        assertTrue(marker.exists());
+    }
+
+    @Test
     public void testBuildRestartClasspathFallsBackToKarafLogging() throws Exception {
         File karafHome = tempFolder.newFolder("karaf-home");
         createDummyJar(karafHome, "org.apache.karaf.instance", "org.apache.karaf.instance.core", "4.5.0");

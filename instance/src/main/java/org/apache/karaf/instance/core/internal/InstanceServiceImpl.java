@@ -574,6 +574,7 @@ public class InstanceServiceImpl implements InstanceService {
 
         String location = instance.loc;
         validateLocation(new File(location));
+        File tmpDir = createTmpDir(new File(location));
 
         File libDir = new File(System.getProperty("karaf.home"), "lib");
         File bootLibDir = new File(libDir, "boot");
@@ -621,7 +622,7 @@ public class InstanceServiceImpl implements InstanceService {
                 + " -Dkaraf.data=\"" + new File(new File(location).getCanonicalPath(), "data") + "\""
                 + " -Dkaraf.etc=\"" + new File(new File(location).getCanonicalPath(), "etc") + "\""
                 + " -Dkaraf.log=\"" + new File(new File(new File(location).getCanonicalFile(), "data"), "log") + "\""
-                + " -Djava.io.tmpdir=\"" + new File(new File(new File(location).getCanonicalFile(), "data") , "tmp") + "\""
+                + " -Djava.io.tmpdir=\"" + tmpDir + "\""
                 + " -Dkaraf.restart.jvm.supported=true"
                 + " -Dkaraf.startLocalConsole=false"
                 + " -Dkaraf.startRemoteShell=true"
@@ -637,6 +638,16 @@ public class InstanceServiceImpl implements InstanceService {
                 .command(command)
                 .start();
         instance.pid = process.getPid();
+    }
+
+    /**
+     * Create the java.io.tmpdir of a child instance. The child JVM is started directly, not through bin/karaf
+     * which creates it, and some bundles (Felix FileInstall 3.7.6+ for instance) fail when it does not exist.
+     */
+    static File createTmpDir(File location) throws IOException {
+        File tmpDir = new File(new File(location.getCanonicalFile(), "data"), "tmp");
+        Files.createDirectories(tmpDir.toPath());
+        return tmpDir;
     }
 
     private static StringBuilder classpathFromLibDir(File libDir) throws IOException {
