@@ -37,6 +37,7 @@ import org.junit.rules.TemporaryFolder;
 import org.junit.rules.TestName;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertThrows;
@@ -234,6 +235,22 @@ public class InstanceServiceImplTest {
         saveStorage(storage, storageFile, "testStartInstanceRejectsUnsafeStoredLocation");
 
         assertThrows(IllegalArgumentException.class, () -> service.startInstance(getName(), null));
+    }
+
+    @Test
+    public void testCreateTmpDir() throws Exception {
+        File location = tempFolder.newFolder("instance");
+        File tmpDir = new File(new File(location, "data"), "tmp");
+        assertFalse(tmpDir.exists());
+
+        assertEquals(tmpDir.getCanonicalFile(), InstanceServiceImpl.createTmpDir(location));
+        assertTrue(tmpDir.isDirectory());
+
+        // an existing tmp directory is kept as is
+        File marker = new File(tmpDir, "marker");
+        assertTrue(marker.createNewFile());
+        assertEquals(tmpDir.getCanonicalFile(), InstanceServiceImpl.createTmpDir(location));
+        assertTrue(marker.exists());
     }
 
     private String getName() {
