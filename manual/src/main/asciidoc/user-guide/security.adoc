@@ -495,9 +495,11 @@ By default, Apache Karaf defines the following commands ACLs:
  Only the users with `admin` role can execute `feature:install`, `feature:uninstall`,`feature:start`, `feature:stop` and `feature:update` commands.
  `feature:requirement-add` and `feature:requirement-remove` are also restricted to the `admin` role: they add or remove provisioning requirements that the
  resolver turns into installing and starting (or uninstalling) bundles and features exactly as `feature:install`/`feature:uninstall` do, so without this a `viewer`
- could bypass those ACLs (for instance a `bundle:<uri>` requirement downloads and starts an arbitrary bundle). `feature:repo-add`
- and `feature:repo-remove` require the `admin` role only when used with the `-i`/`--install` or `-u`/`--uninstall` option, which installs or uninstalls every
- feature in the repository; otherwise they only require the `viewer` role. The other `feature:*` commands can be executed by any user.
+ could bypass those ACLs (for instance a `bundle:<uri>` requirement downloads and starts an arbitrary bundle). `feature:repo-add` and
+ `feature:refresh` are restricted to the `admin` role too: a features repository can redefine a feature that is already installed (same name and version),
+ and the next provisioning (for instance `feature:refresh`, which reprovisions the installed features against the reloaded repositories) installs and
+ starts the bundles of that definition. `feature:repo-remove` requires the `admin` role only when used with the `-u`/`--uninstall` option, which uninstalls
+ every feature in the repository; otherwise it only requires the `viewer` role. The other `feature:*` commands can be executed by any user.
 * `etc/org.apache.karaf.command.acl.jaas.cfg` configuration file defines the ACL for `jaas:*` commands.
  Only the users with `admin` role can execute `jaas:update` command. The other `jaas:*` commands can be executed by any
  user.
