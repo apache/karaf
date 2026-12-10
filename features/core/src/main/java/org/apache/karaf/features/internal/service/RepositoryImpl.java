@@ -16,6 +16,7 @@
  */
 package org.apache.karaf.features.internal.service;
 
+import java.io.ByteArrayInputStream;
 import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -138,12 +139,11 @@ public class RepositoryImpl implements Repository {
         if (features == null) {
             try {
                 InputStream opened = opener != null ? opener.open(uri) : null;
-                boolean resolved = opened != null;
-                if (!resolved) {
+                if (opened == null) {
                     opened = uri.toURL().openStream();
                 }
                 try (InputStream inputStream = new InterruptibleInputStream(opened)) {
-                    unmarshal(inputStream, resolved, validate);
+                    unmarshal(inputStream, validate);
                 }
             } catch (Exception e) {
                 throw new RuntimeException(e.getMessage() + " : " + uri, e);
@@ -151,11 +151,15 @@ public class RepositoryImpl implements Repository {
         }
     }
 
-    private void unmarshal(InputStream inputStream, boolean resolved, boolean validate) throws Exception {
-        if (JacksonUtil.isJson(uri.toASCIIString())) {
-            features = resolved ? JacksonUtil.unmarshal(uri.toASCIIString(), inputStream) : JacksonUtil.unmarshal(uri.toASCIIString());
+    private void unmarshal(InputStream inputStream, boolean validate) throws Exception {
+        // Both the format check and the parsing read the stream opened by load(): opening the URI
+        // again would need a URL handler for its scheme, which a repository read through the
+        // opener (mvn:) may not have.
+        byte[] content = inputStream.readAllBytes();
+        if (JacksonUtil.isJson(new ByteArrayInputStream(content))) {
+            features = JacksonUtil.unmarshal(uri.toASCIIString(), new ByteArrayInputStream(content));
         } else {
-            features = JaxbUtil.unmarshal(uri.toASCIIString(), inputStream, validate);
+            features = JaxbUtil.unmarshal(uri.toASCIIString(), new ByteArrayInputStream(content), validate);
         }
     }
 
