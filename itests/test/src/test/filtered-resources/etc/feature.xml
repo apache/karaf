@@ -110,6 +110,7 @@
                 repo-add = viewer
                 repo-remove[/.*[-][u].*/] = admin
                 repo-remove = viewer
+                export-bundles = admin
             </config>
             <bundle start-level="30">mvn:org.apache.karaf.features/org.apache.karaf.features.command/${project.version}</bundle>
         </conditional>
@@ -453,6 +454,12 @@
         <library export="true" type="boot">
             mvn:org.apache.karaf.diagnostic/org.apache.karaf.diagnostic.boot/${project.version}
         </library>
+        <conditional>
+            <condition>shell</condition>
+            <config name="org.apache.karaf.command.acl.dev">
+                dump-create = admin
+            </config>
+        </conditional>
     </feature>
 
     <feature name="instance" description="Provide Instance support" version="${project.version}">

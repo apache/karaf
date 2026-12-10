@@ -120,4 +120,23 @@ public class FeatureSshCommandSecurityTest extends SshCommandTestBase {
         assertCommand("karaf", "feature:requirement-add -t feature:karaf-test-nonexistent-requirement", Result.OK);
         assertCommand("karaf", "feature:requirement-remove -t feature:karaf-test-nonexistent-requirement", Result.OK);
     }
+
+    @Test
+    public void testFeatureExportBundlesCommandSecurityViaSsh() throws Exception {
+        // Skip on Windows where PTY output can be garbled,
+        // when upgrading to Junit5, this can be replaced with @DisabledOnOs(OS.WINDOWS)
+        // TODO: remove this once we have a better solution for PTY output on Windows
+        Assume.assumeFalse(System.getProperty("os.name", "").toLowerCase().contains("win"));
+
+        String vieweruser = "viewer" + System.nanoTime() + "_export";
+        addViewer(vieweruser);
+        // feature:export-bundles writes the bundles of a feature into a directory chosen by the
+        // caller, which includes the Karaf installation (for instance the deploy folder): it must be
+        // admin-only, like feature:install. As a plain name-only ACL rule, the command guard hides it
+        // from the viewer, so the denial surfaces as "Command not found".
+        assertCommand(vieweruser, "feature:export-bundles wrapper data/tmp/export-bundles-acl-test", Result.NOT_FOUND);
+        // The admin role may run it. Use --help so nothing is exported; this test only cares about
+        // the ACL decision.
+        assertCommand("karaf", "feature:export-bundles --help", Result.OK);
+    }
 }

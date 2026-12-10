@@ -491,13 +491,18 @@ By default, Apache Karaf defines the following commands ACLs:
  `org.apache.karaf.service.acl.*` configuration PID to the users with `admin` role. For the other configuration PID,
  the users with the `manager` role can execute `config:*` commands. As `config:install` writes an arbitrary file into
  the `etc` folder, it is restricted to the users with the `admin` role.
+* `etc/org.apache.karaf.command.acl.dev.cfg` configuration file (provided by the `diagnostic` feature) defines the ACL for `dev:*` commands.
+ As `dev:dump-create` writes a zip archive (or a directory) at a path chosen by the caller, replacing any existing file, and includes a heap dump of the JVM
+ by default, it is restricted to the users with the `admin` role.
 * `etc/org.apache.karaf.command.acl.feature.cfg` configuration file defines the ACL for `feature:*` commands.
  Only the users with `admin` role can execute `feature:install`, `feature:uninstall`,`feature:start`, `feature:stop` and `feature:update` commands.
  `feature:requirement-add` and `feature:requirement-remove` are also restricted to the `admin` role: they add or remove provisioning requirements that the
  resolver turns into installing and starting (or uninstalling) bundles and features exactly as `feature:install`/`feature:uninstall` do, so without this a `viewer`
  could bypass those ACLs (for instance a `bundle:<uri>` requirement downloads and starts an arbitrary bundle). `feature:repo-add`
  and `feature:repo-remove` require the `admin` role only when used with the `-i`/`--install` or `-u`/`--uninstall` option, which installs or uninstalls every
- feature in the repository; otherwise they only require the `viewer` role. The other `feature:*` commands can be executed by any user.
+ feature in the repository; otherwise they only require the `viewer` role. As `feature:export-bundles` writes the bundles of a feature into a directory
+ chosen by the caller, which includes the Karaf installation (for instance the `deploy` folder), it is restricted to the `admin` role like `feature:install`.
+ The other `feature:*` commands can be executed by any user.
 * `etc/org.apache.karaf.command.acl.instance.cfg` configuration file defines the ACL for `instance:*` commands.
  The `instance:list` and `instance:status` commands require the `viewer` role, whereas all other `instance:*` commands require the `admin` role.
 * `etc/org.apache.karaf.command.acl.jaas.cfg` configuration file defines the ACL for `jaas:*` commands.
