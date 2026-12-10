@@ -516,7 +516,8 @@ install = manager
 refresh = manager
 resolve = manager
 restart = manager
-setStartLevel(java.lang.String, int)[/([1-4])?[0-9]/,/.*/] = admin
+setStartLevel(java.lang.String,int)[/([1-4])?[0-9]/,/.*/] = admin
+setStartLevel(java.lang.String,int)[/.*/,/-.*|([1-4])?[0-9]/] = admin
 setStartLevel = manager
 start(java.lang.String)[/([1-4])?[0-9]/] = admin
 start = manager
@@ -562,13 +563,19 @@ update = manager
 #   -f (--force)
 # flag. Operations with -f need admin permission. Most of these operations without
 # the 'force' option can be done by a manager.
+dynamic-import = manager
 install = admin
+load-test = admin
 refresh[/.*[-][f].*/] = admin
 refresh = manager
+resolve = manager
 restart[/.*[-][f].*/] = admin
 restart = manager
 start[/.*[-][f].*/] = admin
 start = manager
+start-level[/[^,]*/] = manager                                          # manager can obtain the start level of a bundle
+start-level[/.*,[^0-9,-]*0*([5-9][0-9]|[1-9][0-9][0-9]+)./] = manager   # manager can set start levels from 50
+start-level = admin                                                     # admin can set any start level
 stop[/.*[-][f].*/] = admin
 stop = manager
 uninstall[/.*[-][f].*/] = admin
@@ -981,10 +988,14 @@ pattern = "\u001b[90m%d{HH:mm:ss.SSS}\u001b[0m %h{%p}{FATAL=${color.fatal}, ERRO
 #
 # This configuration file defines the ACLs for commands in the system subshell
 #
+framework[/[^a-zA-Z0-9]*/] = viewer           # viewer can obtain the current OSGi framework
+framework = admin                             # admin can set the OSGi framework or enable/disable debug
+name[/../] = viewer                           # viewer can obtain the instance name (no argument, i.e. [])
+name = admin                                  # admin can change the instance name
 property = admin
 shutdown = admin
 start-level[/.*[1-9][0-9][0-9]+.*/] = manager # manager can set startlevels above 100
-start-level[/[^0-9]*/] = viewer               # viewer can obtain the current start level
+start-level[/../] = viewer                    # viewer can obtain the current start level (no argument, i.e. [])
 start-level = admin                           # admin can set any start level, including &lt; 100
             </config>
         </conditional>

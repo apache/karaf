@@ -484,8 +484,10 @@ Both command name and options/arguments support exact matching or regex matching
 By default, Apache Karaf defines the following commands ACLs:
 
 * `etc/org.apache.karaf.command.acl.bundle.cfg` configuration file defines the ACL for `bundle:*` commands.
- This ACL limits the execution of `bundle:*` commands for system bundles only to the users with `admin` role, whereas
- `bundle:*` commands for non-system bundles can be executed by the users with `manager` role.
+ This ACL limits the execution of `bundle:*` commands for system bundles (including `bundle:start-level` below 50) only to the users with `admin` role, whereas
+ `bundle:*` commands for non-system bundles (including `bundle:start-level` at or above 50) can be executed by the users with `manager` role.
+ Obtaining the start level of a bundle with `bundle:start-level`, as well as executing `bundle:dynamic-import` and `bundle:resolve`, require the `manager` role, whereas `bundle:load-test` requires the `admin` role.
+ The start level 50 used in this ACL is the default value of the `karaf.systemBundlesStartLevel` property: if you change this property, you have to update the ACL accordingly.
 * `etc/org.apache.karaf.command.acl.config.cfg` configuration file defines the ACL for `config:*` commands.
  This ACL limits the execution of `config:*` commands with `jmx.acl.*`, `org.apache.karaf.command.acl.*`, and
  `org.apache.karaf.service.acl.*` configuration PID to the users with `admin` role. For the other configuration PID,
@@ -512,7 +514,7 @@ By default, Apache Karaf defines the following commands ACLs:
  Only the users with `admin` role can execute `shell:nano` (`shell:edit`), `shell:exec`, `shell:new`, `shell:java`, `shell:addCommand`, `shell:removeCommand`, `shell:alias -p`/`--persist`, as well as shell reflection (`.invoke`) and I/O redirection (`.redirect`).
  The other `shell:*` commands can be executed by any user.
 * `etc/org.apache.karaf.command.acl.system.cfg` configuration file defines the ACL for `system:*` commands.
- Only the users with `admin` role can execute `system:property` and `system:shutdown` commands. Users with `manager` role can call `system:start-level` above 100, otherwise `admin` role is required. Also users with `viewer` role can obtain the current start-level.
+ Only the users with `admin` role can execute `system:property` and `system:shutdown` commands, or change the OSGi framework / debug options via `system:framework` (users with `viewer` role can obtain the current framework with no arguments). Changing the instance name via `system:name` also requires the `admin` role, whereas users with `viewer` role can obtain the current name. Users with `manager` role can call `system:start-level` above 100, otherwise `admin` role is required. Also users with `viewer` role can obtain the current start-level.
  The other `system:*` commands can be executed by any user.
 * `etc/org.apache.karaf.command.acl.jdbc.cfg` configuration file (provided by the `jdbc` feature) defines the ACL for `jdbc:*` commands.
  As `jdbc:ds-create` stores an arbitrary JDBC URL that pax-jdbc-config turns into a live datasource (several drivers run code at connection time, for instance H2 `INIT=RUNSCRIPT`), and `jdbc:execute` and `jdbc:query` run arbitrary SQL, these commands together with `jdbc:ds-delete` are restricted to the users with the `admin` role. The read-only `jdbc:*` commands require the `viewer` role.
