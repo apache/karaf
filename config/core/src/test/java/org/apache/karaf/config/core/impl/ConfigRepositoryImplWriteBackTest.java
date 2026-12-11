@@ -73,6 +73,15 @@ public class ConfigRepositoryImplWriteBackTest {
      * environment variable. The properties pushed to ConfigAdmin are captured.
      */
     private ConfigRepositoryImpl repository(Path file, Hashtable<String, Object> stored, Capture<Dictionary<String, ?>> pushed) throws Exception {
+        return repository(file, stored, pushed, null);
+    }
+
+    /**
+     * A repository as {@link #repository(Path, Hashtable, Capture)}, where FileInstall completes the write back of
+     * the file, with the given content, once it has been read.
+     */
+    private ConfigRepositoryImpl repository(Path file, Hashtable<String, Object> stored, Capture<Dictionary<String, ?>> pushed,
+                                            String writtenBack) throws Exception {
         stored.put(Constants.SERVICE_PID, PID);
         stored.put(FILEINSTALL_FILE_NAME, file.toUri().toString());
         Hashtable<String, Object> processed = new Hashtable<>(stored);
@@ -94,6 +103,15 @@ public class ConfigRepositoryImplWriteBackTest {
                 super.store(properties, file);
                 // FileInstall starts to write the configuration back for a previous update
                 Files.write(file.toPath(), new byte[0]);
+            }
+
+            @Override
+            TypedProperties readBackingFile(File file, long deadline) throws IOException {
+                TypedProperties props = super.readBackingFile(file, deadline);
+                if (writtenBack != null) {
+                    Files.write(file.toPath(), writtenBack.getBytes(UTF_8));
+                }
+                return props;
             }
         };
     }
@@ -128,6 +146,37 @@ public class ConfigRepositoryImplWriteBackTest {
         Path file = Files.write(etc.resolve(PID + ".cfg"), "test1 = ${karaf.etc}/data\n".getBytes(UTF_8));
         TypedProperties props = repository(file, stored(), Capture.newInstance()).getConfig(PID);
         assertEquals(etc.toFile().getCanonicalPath() + "/data", props.get("test1"));
+        assertEquals("data2", props.get("test2"));
+    }
+
+    @Test
+    public void editingAFileCutInTheMiddleOfAPropertyWaitsForTheWriteBack() throws Exception {
+        // the "test2 = data2" line is not fully written yet: test2 is read with an empty value
+        Path file = Files.write(etc.resolve(PID + ".cfg"), "test1 = data1\ntest2".getBytes(UTF_8));
+        TypedProperties props = repository(file, stored(), Capture.newInstance(), "test1 = data1\ntest2 = data2\n").getConfig(PID);
+        assertEquals("data1", props.get("test1"));
+        assertEquals("data2", props.get("test2"));
+    }
+
+    @Test
+    public void editingAFileCutInTheMiddleOfATypedValueWaitsForTheWriteBack() throws Exception {
+        Hashtable<String, Object> stored = stored();
+        stored.put("port", 8181);
+        // the cut value is not a typed one: the file is read as untyped, every value with its quotes
+        Path file = Files.write(etc.resolve(PID + ".cfg"),
+                "test1 = \"data1\"\ntest2 = \"data2\"\nport = I\"81".getBytes(UTF_8));
+        TypedProperties props = repository(file, stored, Capture.newInstance(),
+                "test1 = \"data1\"\ntest2 = \"data2\"\nport = I\"8181\"\n").getConfig(PID);
+        assertEquals("data2", props.get("test2"));
+        assertEquals(8181, props.get("port"));
+    }
+
+    @Test
+    public void editingAFileWithAnotherValueKeepsTheValueOfTheFile() throws Exception {
+        // edited by hand, not loaded by FileInstall yet
+        Path file = Files.write(etc.resolve(PID + ".cfg"), "test1 = edited\ntest2 = data2\n".getBytes(UTF_8));
+        TypedProperties props = repository(file, stored(), Capture.newInstance()).getConfig(PID);
+        assertEquals("edited", props.get("test1"));
         assertEquals("data2", props.get("test2"));
     }
 

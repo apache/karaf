@@ -36,6 +36,7 @@ import java.util.Enumeration;
 import java.util.Hashtable;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 
 import org.apache.felix.cm.json.io.Configurations;
@@ -351,20 +352,26 @@ public class ConfigRepositoryImpl implements ConfigRepository {
      *
      * <p>FileInstall (with {@code felix.fileinstall.enableConfigSave}) and the JSON installer write a configuration
      * back to its file asynchronously after each update, truncating the file first. Read at that moment, the file is
-     * empty or incomplete, and saving what was read would remove the missing properties from both the file and the
-     * configuration. A property still missing after that is taken from the stored properties of the configuration,
-     * not from the processed ones, which hold the values overridden by {@link KarafConfigurationPlugin}.</p>
+     * empty or incomplete: properties are missing, and the last one read may be cut in the middle of its value (a
+     * {@code test2=data2} line read as {@code test2} gives an empty value). Saving what was read would remove or
+     * change these properties in both the file and the configuration, so the file is read again, for a short while,
+     * until it holds every stored property of the configuration with its stored value.</p>
+     *
+     * <p>A property can also differ for good, when the file was edited and FileInstall did not load it yet, or when a
+     * placeholder is not substituted as FileInstall does: after that short while, the value of the file is kept. A
+     * property still missing is taken from the stored properties of the configuration, not from the processed ones,
+     * which hold the values overridden by {@link KarafConfigurationPlugin}.</p>
      *
      * @param file the backing file.
      * @param configuration the configuration.
      */
-    private static TypedProperties loadBackingFile(File file, Configuration configuration) throws IOException {
+    private TypedProperties loadBackingFile(File file, Configuration configuration) throws IOException {
         Dictionary<String, Object> stored = configuration.getProperties();
         long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(WRITE_BACK_TIMEOUT);
         TypedProperties props = readBackingFile(file, deadline);
-        List<String> missing = missingKeys(props, stored);
+        List<String> differing = differingKeys(props, stored);
         int reads = 1;
-        while (!missing.isEmpty() && System.nanoTime() < deadline) {
+        while (!differing.isEmpty() && System.nanoTime() < deadline) {
             try {
                 Thread.sleep(WRITE_BACK_POLL);
             } catch (InterruptedException e) {
@@ -372,16 +379,23 @@ public class ConfigRepositoryImpl implements ConfigRepository {
                 break;
             }
             props = readBackingFile(file, deadline);
-            missing = missingKeys(props, stored);
+            differing = differingKeys(props, stored);
             reads++;
         }
-        if (missing.isEmpty()) {
+        if (differing.isEmpty()) {
             if (reads > 1) {
                 LOGGER.debug("Configuration file {} was being written, read it {} times", file, reads);
             }
             return props;
         }
-        LOGGER.debug("Configuration file {} lacks the properties {}, taking them from the configuration", file, missing);
+        List<String> missing = new ArrayList<>();
+        for (String key : differing) {
+            if (!props.containsKey(key)) {
+                missing.add(key);
+            }
+        }
+        LOGGER.debug("Configuration file {} differs from the configuration for the properties {}, taking the missing ones {} from the configuration",
+                file, differing, missing);
         for (String key : missing) {
             props.put(key, stored.get(key));
         }
@@ -391,7 +405,7 @@ public class ConfigRepositoryImpl implements ConfigRepository {
     /**
      * Read a backing file. A file that does not parse, as a JSON file being written, is read as empty.
      */
-    private static TypedProperties readBackingFile(File file, long deadline) throws IOException {
+    TypedProperties readBackingFile(File file, long deadline) throws IOException {
         try {
             return load(file);
         } catch (RuntimeException e) {
@@ -402,17 +416,29 @@ public class ConfigRepositoryImpl implements ConfigRepository {
         }
     }
 
-    private static List<String> missingKeys(TypedProperties props, Dictionary<String, Object> stored) {
-        List<String> missing = new ArrayList<>();
+    /**
+     * Return the stored properties of a configuration that the backing file lacks, or holds with another value.
+     */
+    private static List<String> differingKeys(TypedProperties props, Dictionary<String, Object> stored) {
+        List<String> differing = new ArrayList<>();
         if (stored != null) {
             for (Enumeration<String> e = stored.keys(); e.hasMoreElements();) {
                 String key = e.nextElement();
-                if (!NOT_STORED.contains(key) && !props.containsKey(key)) {
-                    missing.add(key);
+                if (!NOT_STORED.contains(key) && !holds(props, key, stored.get(key))) {
+                    differing.add(key);
                 }
             }
         }
-        return missing;
+        return differing;
+    }
+
+    private static boolean holds(TypedProperties props, String key, Object value) {
+        try {
+            return Objects.deepEquals(props.get(key), value);
+        } catch (RuntimeException e) {
+            // a value written as a typed one, but that does not parse
+            return false;
+        }
     }
 
     /**
