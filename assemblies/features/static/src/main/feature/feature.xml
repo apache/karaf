@@ -25,6 +25,12 @@
         <bundle start="true" start-level="8">mvn:org.fusesource.jansi/jansi/${jansi.version}</bundle>
         <!-- static config admin -->
         <bundle start="true" start-level="10">mvn:org.apache.karaf.services/org.apache.karaf.services.staticcm/${project.version}</bundle>
+        <bundle dependency="true" start-level="14">mvn:jakarta.xml.bind/jakarta.xml.bind-api/${spec.jaxb-api.version}</bundle>
+        <bundle dependency="true" start-level="14">mvn:org.glassfish.jaxb/jaxb-runtime/${spec.jaxb.version}</bundle>
+        <bundle dependency="true" start-level="14">mvn:org.glassfish.jaxb/jaxb-core/${spec.jaxb.version}</bundle>
+        <bundle dependency="true" start-level="14">wrap:mvn:org.glassfish.jaxb/txw2/${spec.jaxb.version}</bundle>
+        <bundle dependency="true" start-level="14">mvn:com.sun.istack/istack-commons-runtime/${istack-commons-runtime.version}</bundle>
+        <bundle dependency="true" start-level="14">mvn:jakarta.activation/jakarta.activation-api/${spec.activation.version}</bundle>
     </feature>
 
     <feature version="${project.version}" description="Karaf core feature" name="static-framework-logback">
@@ -33,6 +39,12 @@
         <bundle start="true" start-level="8">mvn:org.ops4j.pax.logging/pax-logging-logback/${pax.logging.version}</bundle>
         <!-- static config admin -->
         <bundle start="true" start-level="10">mvn:org.apache.karaf.services/org.apache.karaf.services.staticcm/${project.version}</bundle>
+        <bundle dependency="true" start-level="14">mvn:jakarta.xml.bind/jakarta.xml.bind-api/${spec.jaxb-api.version}</bundle>
+        <bundle dependency="true" start-level="14">mvn:org.glassfish.jaxb/jaxb-runtime/${spec.jaxb.version}</bundle>
+        <bundle dependency="true" start-level="14">mvn:org.glassfish.jaxb/jaxb-core/${spec.jaxb.version}</bundle>
+        <bundle dependency="true" start-level="14">wrap:mvn:org.glassfish.jaxb/txw2/${spec.jaxb.version}</bundle>
+        <bundle dependency="true" start-level="14">mvn:com.sun.istack/istack-commons-runtime/${istack-commons-runtime.version}</bundle>
+        <bundle dependency="true" start-level="14">mvn:jakarta.activation/jakarta.activation-api/${spec.activation.version}</bundle>
     </feature>
 
     <feature version="${project.version}" description="Karaf core feature" name="static-framework-light">
@@ -40,6 +52,12 @@
         <bundle start="true" start-level="8">mvn:org.apache.karaf.services/org.apache.karaf.services.logging/${project.version}</bundle>
         <!-- static config admin -->
         <bundle start="true" start-level="10">mvn:org.apache.karaf.services/org.apache.karaf.services.staticcm/${project.version}</bundle>
+        <bundle dependency="true" start-level="14">mvn:jakarta.xml.bind/jakarta.xml.bind-api/${spec.jaxb-api.version}</bundle>
+        <bundle dependency="true" start-level="14">mvn:org.glassfish.jaxb/jaxb-runtime/${spec.jaxb.version}</bundle>
+        <bundle dependency="true" start-level="14">mvn:org.glassfish.jaxb/jaxb-core/${spec.jaxb.version}</bundle>
+        <bundle dependency="true" start-level="14">wrap:mvn:org.glassfish.jaxb/txw2/${spec.jaxb.version}</bundle>
+        <bundle dependency="true" start-level="14">mvn:com.sun.istack/istack-commons-runtime/${istack-commons-runtime.version}</bundle>
+        <bundle dependency="true" start-level="14">mvn:jakarta.activation/jakarta.activation-api/${spec.activation.version}</bundle>
     </feature>
 
 </features>
