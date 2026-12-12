@@ -16,6 +16,7 @@ package org.apache.karaf.itests;
 import javax.management.MBeanServer;
 import javax.management.ObjectName;
 
+import org.apache.karaf.jaas.boot.principal.RolePrincipal;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.ops4j.pax.exam.junit.PaxExam;
@@ -30,22 +31,22 @@ public class DiagnosticTest extends BaseTest {
 
     @Test
     public void dumpCreateCommand() throws Exception {
-        assertContains("Created dump zip", executeCommand("dev:dump-create"));
+        assertContains("Created dump zip", executeCommand("dev:dump-create", new RolePrincipal("admin")));
     }
   
     @Test
     public void dumpCreateCommandNoHeapDump() throws Exception {
-        assertContains("Created dump zip", executeCommand("dev:dump-create --no-heap-dump"));
+        assertContains("Created dump zip", executeCommand("dev:dump-create --no-heap-dump", new RolePrincipal("admin")));
     }
     
     @Test
     public void dumpCreateCommandNoThreadDump() throws Exception {
-        assertContains("Created dump zip", executeCommand("dev:dump-create --no-thread-dump"));
+        assertContains("Created dump zip", executeCommand("dev:dump-create --no-thread-dump", new RolePrincipal("admin")));
     }
    
     @Test
     public void dumpCreateCommandNoHeapAndThreadDump() throws Exception {
-        assertContains("Created dump zip", executeCommand("dev:dump-create --no-heap-dump --no-thread-dump"));
+        assertContains("Created dump zip", executeCommand("dev:dump-create --no-heap-dump --no-thread-dump", new RolePrincipal("admin")));
     }
     
     @Test
