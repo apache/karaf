@@ -106,8 +106,8 @@
                 stop = admin
                 requirement-add = admin
                 requirement-remove = admin
-                repo-add[/.*[-][i].*/] = admin
-                repo-add = viewer
+                refresh = admin
+                repo-add = admin
                 repo-remove[/.*[-][u].*/] = admin
                 repo-remove = viewer
             </config>
