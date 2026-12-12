@@ -64,19 +64,23 @@ public class FeatureSshCommandSecurityTest extends SshCommandTestBase {
         // or uninstall anything; this test only cares about the ACL decision, not the outcome of
         // the underlying operation.
         // Note: the ACL regex matches against the whole argument list, so this URL must not
-        // itself contain "-i" or "-u" or it would coincidentally match the option-specific rules.
+        // itself contain "-u" or it would coincidentally match the option-specific repo-remove rule.
         String bogusUrl = "file:///nonexistent/karaf-test-repo-features.xml";
 
         addViewer(vieweruser);
 
-        // repo-add/repo-remove without options are not gated by any role, same as before this ACL
-        // was introduced: only the -i/-u options (which install/uninstall every feature in the
-        // repository) must require admin.
-        assertCommand(vieweruser, "feature:repo-add " + bogusUrl, Result.OK);
-        assertCommand(vieweruser, "feature:repo-remove " + bogusUrl, Result.OK);
+        // repo-add is admin-only, with or without -i: a repository can redefine an installed
+        // feature (same name and version), and the next provisioning then installs and starts the
+        // bundles of that definition. As a plain name-only ACL rule (repo-add = admin), the command
+        // guard hides it from the viewer, so the denial surfaces as "Command not found".
+        assertCommand(vieweruser, "feature:repo-add " + bogusUrl, Result.NOT_FOUND);
+        assertCommand(vieweruser, "feature:repo-add -i " + bogusUrl, Result.NOT_FOUND);
 
-        assertCommand(vieweruser, "feature:repo-add -i " + bogusUrl, Result.NO_CREDENTIALS);
+        // repo-remove without options stays open to the viewer role; only -u (which uninstalls
+        // every feature in the repository) requires admin.
+        assertCommand("karaf", "feature:repo-add " + bogusUrl, Result.OK);
         assertCommand(vieweruser, "feature:repo-remove -u " + bogusUrl, Result.NO_CREDENTIALS);
+        assertCommand(vieweruser, "feature:repo-remove " + bogusUrl, Result.OK);
 
         assertCommand("karaf", "feature:repo-add -i " + bogusUrl, Result.OK);
         assertCommand("karaf", "feature:repo-remove -u " + bogusUrl, Result.OK);
@@ -106,5 +110,28 @@ public class FeatureSshCommandSecurityTest extends SshCommandTestBase {
         // is actually downloaded, installed or persisted; this test only cares about the ACL decision.
         assertCommand("karaf", "feature:requirement-add -t feature:karaf-test-nonexistent-requirement", Result.OK);
         assertCommand("karaf", "feature:requirement-remove -t feature:karaf-test-nonexistent-requirement", Result.OK);
+    }
+
+    @Test
+    public void testFeatureRefreshCommandSecurityViaSsh() throws Exception {
+        // Skip on Windows where PTY output can be garbled,
+        // when upgrading to Junit5, this can be replaced with @DisabledOnOs(OS.WINDOWS)
+        // TODO: remove this once we have a better solution for PTY output on Windows
+        Assume.assumeFalse(System.getProperty("os.name", "").toLowerCase().contains("win"));
+
+        String vieweruser = "viewer" + System.nanoTime() + "_refresh";
+
+        addViewer(vieweruser);
+
+        // feature:refresh reloads the features repositories and reprovisions the current
+        // requirements against the reloaded definitions, so it installs and starts the bundles of
+        // any installed feature that a repository now redefines (same name and version). It must be
+        // admin-only, like install. As a plain name-only ACL rule (refresh = admin), the command
+        // guard hides it from the viewer, so the denial surfaces as "Command not found".
+        assertCommand(vieweruser, "feature:refresh", Result.NOT_FOUND);
+
+        // The admin role may run it. Use -t (simulate) so nothing is actually reprovisioned;
+        // this test only cares about the ACL decision.
+        assertCommand("karaf", "feature:refresh -t", Result.OK);
     }
 }
