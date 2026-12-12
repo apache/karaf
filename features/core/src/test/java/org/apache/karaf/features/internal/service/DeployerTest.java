@@ -31,6 +31,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.jar.Manifest;
+import java.util.stream.Collectors;
+
 
 import org.apache.felix.resolver.ResolverImpl;
 import org.apache.felix.utils.version.VersionRange;
@@ -51,7 +53,9 @@ import org.junit.Test;
 import org.osgi.framework.Bundle;
 import org.osgi.framework.BundleException;
 import org.osgi.framework.InvalidSyntaxException;
+import org.osgi.framework.wiring.BundleCapability;
 import org.osgi.framework.wiring.BundleRevision;
+import org.osgi.resource.Capability;
 import org.osgi.resource.Resource;
 import org.osgi.resource.Wire;
 import org.osgi.service.resolver.Resolver;
@@ -62,6 +66,7 @@ import static org.apache.karaf.features.FeaturesService.*;
 import static org.apache.karaf.features.internal.util.MapUtils.addToMapSet;
 import static org.easymock.EasyMock.anyInt;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.fail;
 
 public class DeployerTest {
@@ -201,6 +206,130 @@ public class DeployerTest {
         deployer.deploy(dstate, request);
         assertEquals(1, installedBundles.size());
         assertEquals("f", installedBundles.get(0));
+    }
+
+    @Test
+    public void testUnmanagedBundleProvidingRequiredServiceIsNotAdopted() throws Exception {
+        UnmanagedProviderResult result = deployWithUnmanagedProvider(false);
+        assertFalse(result.managedAfterFirstDeployment.contains(1L));
+    }
+
+    @Test
+    public void testUnmanagedBundleProvidingRequiredServiceIsNotUninstalledByNextDeployment() throws Exception {
+        UnmanagedProviderResult result = deployWithUnmanagedProvider(false);
+        assertFalse(result.uninstalled.contains("p"));
+    }
+
+    @Test
+    public void testUnmanagedBundleProvidingRequiredServiceIsNotUninstalledWhenFeatureIsRemoved() throws Exception {
+        UnmanagedProviderResult result = deployWithUnmanagedProvider(true);
+        assertFalse(result.uninstalled.contains("p"));
+    }
+
+    private static class UnmanagedProviderResult {
+        Set<Long> managedAfterFirstDeployment;
+        List<String> uninstalled;
+    }
+
+    /**
+     * Deploys a feature that requires a service provided by a bundle that was not installed by the features
+     * service, for example from a hot deploy folder. The feature has a bundle of its own that provides the
+     * same service.
+     *
+     * @param removeFeatureInSecondDeployment whether the second deployment has no requirement at all, instead of
+     *                                        repeating the first request
+     */
+    private UnmanagedProviderResult deployWithUnmanagedProvider(boolean removeFeatureInSecondDeployment) throws Exception {
+        String dataDir = "data5";
+
+        TestDownloadManager manager = new TestDownloadManager(getClass(), dataDir);
+
+        RepositoryImpl repo = new RepositoryImpl(getClass().getResource(dataDir + "/features.xml").toURI());
+        Feature f = repo.getFeatures()[0];
+
+        // a bundle that was not installed by the features service, for example from a hot deploy folder,
+        // and that provides the service the feature requires
+        URL loc = getClass().getResource(dataDir + "/p.mf");
+        Manifest man = new Manifest(loc.openStream());
+        Hashtable<String, String> headers = new Hashtable<>();
+        for (Map.Entry<Object, Object> attr : man.getMainAttributes().entrySet()) {
+            headers.put(attr.getKey().toString(), attr.getValue().toString());
+        }
+        Bundle provider = new TestBundle(1, "p", Bundle.ACTIVE, headers) {
+            // like the revisions of a real framework, this one returns the same instance every time and
+            // returns BundleCapability instances, which the resolver prefers over the capabilities of
+            // the "dummy" resource that SubsystemResolver builds for unmanaged bundles
+            private final BundleRevision revision = new TestBundleRevision(this) {
+                @Override
+                public List<Capability> getCapabilities(String namespace) {
+                    return super.getCapabilities(namespace).stream()
+                            .map(c -> (Capability) new TestBundleCapability(this, c))
+                            .collect(Collectors.toList());
+                }
+            };
+
+            @Override
+            public <A> A adapt(Class<A> type) {
+                if (type == BundleRevision.class) {
+                    return type.cast(revision);
+                }
+                return super.adapt(type);
+            }
+        };
+
+        Map<String, Bundle> bundles = new HashMap<>();
+        bundles.put("p", provider);
+        bundles.put("q", createTestBundle(2L, Bundle.INSTALLED, dataDir, "q"));
+
+        Deployer.DeploymentState dstate = new Deployer.DeploymentState();
+        dstate.state = new State();
+        dstate.bundles = new HashMap<>();
+        dstate.bundles.put(1L, provider);
+        dstate.bundlesPerRegion = new HashMap<>();
+        dstate.bundlesPerRegion.put(ROOT_REGION, new HashSet<>(Collections.singleton(1L)));
+        dstate.partitionFeatures(Collections.singletonList(f));
+        dstate.filtersPerRegion = new HashMap<>();
+        dstate.filtersPerRegion.put(ROOT_REGION, new HashMap<>());
+
+        Deployer.DeploymentRequest request = new Deployer.DeploymentRequest();
+        request.bundleUpdateRange = DEFAULT_BUNDLE_UPDATE_RANGE;
+        request.featureResolutionRange = DEFAULT_FEATURE_RESOLUTION_RANGE;
+        request.globalRepository = null;
+        request.options = EnumSet.noneOf(Option.class);
+        request.stateChanges = Collections.emptyMap();
+        request.updateSnaphots = SnapshotUpdateBehavior.None;
+        request.requirements = new HashMap<>();
+        addToMapSet(request.requirements, ROOT_REGION, f.getName() + "/" + new VersionRange(f.getVersion(), true));
+
+        final List<String> uninstalledBundles = new ArrayList<>();
+        MyDeployCallback callback = new MyDeployCallback(dstate, bundles) {
+            @Override
+            public Bundle installBundle(String region, String uri, InputStream is) throws BundleException {
+                Bundle bundle = super.installBundle(region, uri, is);
+                dstate.bundles.put(bundle.getBundleId(), bundle);
+                addToMapSet(dstate.bundlesPerRegion, region, bundle.getBundleId());
+                return bundle;
+            }
+
+            @Override
+            public void uninstall(Bundle bundle) throws BundleException {
+                uninstalledBundles.add(bundle.getSymbolicName());
+                super.uninstall(bundle);
+            }
+        };
+        Deployer deployer = new Deployer(manager, resolver, callback);
+
+        deployer.deploy(dstate, request);
+        UnmanagedProviderResult result = new UnmanagedProviderResult();
+        result.managedAfterFirstDeployment = new HashSet<>(
+                dstate.state.managedBundles.getOrDefault(ROOT_REGION, Collections.emptySet()));
+
+        if (removeFeatureInSecondDeployment) {
+            request.requirements = new HashMap<>();
+        }
+        deployer.deploy(dstate, request);
+        result.uninstalled = uninstalledBundles;
+        return result;
     }
 
     @Test
@@ -614,6 +743,41 @@ public class DeployerTest {
         @Override
         public void appendTo(StringBuffer buffer) {
 
+        }
+    }
+
+    private static class TestBundleCapability implements BundleCapability {
+        private final BundleRevision revision;
+        private final Capability delegate;
+
+        TestBundleCapability(BundleRevision revision, Capability delegate) {
+            this.revision = revision;
+            this.delegate = delegate;
+        }
+
+        @Override
+        public BundleRevision getRevision() {
+            return revision;
+        }
+
+        @Override
+        public BundleRevision getResource() {
+            return revision;
+        }
+
+        @Override
+        public String getNamespace() {
+            return delegate.getNamespace();
+        }
+
+        @Override
+        public Map<String, String> getDirectives() {
+            return delegate.getDirectives();
+        }
+
+        @Override
+        public Map<String, Object> getAttributes() {
+            return delegate.getAttributes();
         }
     }
 
