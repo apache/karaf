@@ -393,6 +393,11 @@ public class ConsoleSessionImpl implements Session {
             threadIO.setStreams(session.getKeyboard(), out, err);
             thread = Thread.currentThread();
             running = true;
+            if (closed.get()) {
+                // close() ran before this thread started (e.g. the SSH channel went away right after start)
+                running = false;
+                return;
+            }
             welcomeBanner();
 
             AtomicBoolean reading = new AtomicBoolean();

@@ -18,6 +18,7 @@
  */
 package org.apache.karaf.shell.impl.console;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -94,6 +95,44 @@ public class ConsoleSessionImplTest {
         } finally {
             inputClosed.countDown();
             terminal.close();
+        }
+    }
+
+    @Test(timeout = 30000)
+    public void testSessionClosedBeforeRunEnds() throws Exception {
+        ThreadIO threadIO = EasyMock.createNiceMock(ThreadIO.class);
+        EasyMock.replay(threadIO);
+        CountDownLatch inputClosed = new CountDownLatch(1);
+        // Healthy terminal: input that never delivers data, output that works
+        InputStream in = new InputStream() {
+            @Override
+            public int read() throws IOException {
+                try {
+                    inputClosed.await();
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+                return -1;
+            }
+        };
+        OutputStream out = new ByteArrayOutputStream();
+        ExternalTerminal terminal = new ExternalTerminal("test", "xterm", in, out, StandardCharsets.UTF_8);
+        SessionFactoryImpl sessionFactory = new SessionFactoryImpl(threadIO);
+        try {
+            Session session = sessionFactory.create(in, new PrintStream(out), new PrintStream(out),
+                    new JLineTerminal(terminal), "UTF-8", null);
+            // The SSH channel is destroyed after ShellImpl.start() returned, before the console thread runs
+            session.close();
+            Thread thread = new Thread(session, "test console");
+            thread.setDaemon(true);
+            thread.start();
+            thread.join(10000);
+            Assert.assertFalse("Console thread should end when the session was closed before it ran",
+                    thread.isAlive());
+        } finally {
+            inputClosed.countDown();
+            terminal.close();
+            sessionFactory.stop();
         }
     }
 }
