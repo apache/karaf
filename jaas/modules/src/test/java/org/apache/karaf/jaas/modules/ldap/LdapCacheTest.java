@@ -22,6 +22,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertThat;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
 
 import java.io.File;
 import java.io.IOException;
@@ -59,6 +60,8 @@ import org.junit.runner.RunWith;
         "org/apache/karaf/jaas/modules/ldap/example.com.ldif"
 )
 public class LdapCacheTest extends AbstractLdapTestUnit {
+
+    private static final long CACHE_CLEAR_TIMEOUT_MS = 30_000;
 
     @Before
     public void updatePort() throws Exception {
@@ -98,8 +101,12 @@ public class LdapCacheTest extends AbstractLdapTestUnit {
             validateMetrics(ldapCache, 0, 1, 0, 1, 0, 0, 1);
 
             DirContext context = ldapCache.open();
+            long clearCacheCount = ldapCache.getClearCacheCount();
             addUserToGroup(context, "cn=admin,ou=people,dc=example,dc=com", "another");
-            Thread.sleep(100);
+            // The cache is cleared asynchronously, when the naming event for the group
+            // add above is received: wait for it, otherwise the login below can still
+            // get the cached roles.
+            waitForCacheClear(ldapCache, clearCacheCount);
 
             for(int i=0; i < 10; i++) {
                 module = new LDAPLoginModule();
@@ -161,6 +168,16 @@ public class LdapCacheTest extends AbstractLdapTestUnit {
         mb.add(userCn);
         entry.put(mb);
         context.createSubcontext("cn=" + group +",ou=groups,dc=example,dc=com", entry);
+    }
+
+    private static void waitForCacheClear(LDAPCache ldapCache, long clearCacheCount) throws InterruptedException {
+        long deadline = System.currentTimeMillis() + CACHE_CLEAR_TIMEOUT_MS;
+        while (ldapCache.getClearCacheCount() == clearCacheCount) {
+            if (System.currentTimeMillis() > deadline) {
+                fail("LDAP cache not cleared " + CACHE_CLEAR_TIMEOUT_MS + " ms after the directory change");
+            }
+            Thread.sleep(10);
+        }
     }
 
     protected Properties ldapLoginModuleOptions() throws IOException {
