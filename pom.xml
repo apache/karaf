@@ -180,7 +180,7 @@
         <jackson.annotations.version>2.23</jackson.annotations.version>
         <jackson.version>2.23.0</jackson.version>
         <jna.version>5.19.1</jna.version>
-        <jaxb-bom.version>4.0.9</jaxb-bom.version>
+        <jaxb-bom.version>4.0.10</jaxb-bom.version>
         <commons-beanutils.version>1.9.4</commons-beanutils.version>
         <commons-codec.version>1.22.1</commons-codec.version>
         <commons-compress.version>1.28.0</commons-compress.version>
@@ -343,9 +343,9 @@
 
         <spec.activation.version>2.1.4</spec.activation.version>
         <spec.annotation.version>3.0.0</spec.annotation.version>
-        <spec.jaxb.version>4.0.9</spec.jaxb.version>
-        <spec.jaxb-api.version>4.0.5</spec.jaxb-api.version>
-        <istack-commons-runtime.version>4.1.2</istack-commons-runtime.version>
+        <spec.jaxb.version>4.0.10</spec.jaxb.version>
+        <spec.jaxb-api.version>4.0.6</spec.jaxb-api.version>
+        <istack-commons-runtime.version>4.1.3</istack-commons-runtime.version>
         <spec.jaxrs.version>2.1</spec.jaxrs.version>
         <spec.jaxws.version>2.3</spec.jaxws.version>
         <spec.jws.version>3.0.0</spec.jws.version>
