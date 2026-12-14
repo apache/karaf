@@ -23,6 +23,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.PrintStream;
 import java.lang.management.ManagementFactory;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -313,11 +314,41 @@ public class ConsoleSessionImpl implements Session {
         if (!instanceName.equals("root")) {
             historyFilePath += ("." + instanceName);
         }
+        String user = ShellUtil.getCurrentUserName();
         String defaultHistoryPath = new File(System.getProperty("user.home"), historyFilePath).toString();
-        if (!Files.isWritable(Paths.get(System.getProperty("karaf.history", defaultHistoryPath)))) {
+        if (!Files.isWritable(userHistoryFile(Paths.get(System.getProperty("karaf.history", defaultHistoryPath)), user))) {
             defaultHistoryPath = new File(System.getProperty("karaf.home"), historyFilePath).toString();
         }
-        return Paths.get(System.getProperty("karaf.history", defaultHistoryPath));
+        return userHistoryFile(Paths.get(System.getProperty("karaf.history", defaultHistoryPath)), user);
+    }
+
+    /**
+     * The history file of a user: the given file name followed by a dot and the user name. All the
+     * console sessions of an instance (local console, SSH) use the same base file, so without this
+     * every user would get the commands typed by the other users in their history.
+     * <p>
+     * The user name is encoded so that it can't contain a path separator or a dot, which keeps the
+     * files of the root instance (karaf.history.USER) and of a child instance
+     * (karaf.history.INSTANCE.USER) apart.
+     *
+     * @param file the history file shared by the sessions of the instance
+     * @param user the name of the session user, or null if the session has none
+     * @return the history file of the user
+     */
+    static Path userHistoryFile(Path file, String user) {
+        if (user == null || user.isEmpty()) {
+            return file;
+        }
+        StringBuilder name = new StringBuilder(file.getFileName().toString()).append('.');
+        for (byte b : user.getBytes(StandardCharsets.UTF_8)) {
+            char c = (char) (b & 0xff);
+            if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_') {
+                name.append(c);
+            } else {
+                name.append('%').append(String.format("%02X", b & 0xff));
+            }
+        }
+        return file.resolveSibling(name.toString());
     }
 
     @Override

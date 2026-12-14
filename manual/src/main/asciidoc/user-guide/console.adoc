@@ -295,6 +295,11 @@ this can be disabled by setting `disableEofExit = true` in `etc/org.apache.karaf
 * CTRL-R to search previously executed command
 * CTRL-U to remove the current line
 
+Each user has their own commands history, used by the arrow keys, CTRL-R and `shell:history`. It is stored in
+`${karaf.home}/.karaf/karaf.history.<user>` (`karaf.history.<instance>.<user>` for a child instance), or in
+`${user.home}/.karaf` when the user's file already exists there and is writable. The `karaf.history` system property
+sets another file: the user name is appended to its value as well.
+
 ===== Pipe
 
 You can pipe the output of one command as input to another one. It's a pipe, using the | character:
