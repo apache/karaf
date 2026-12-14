@@ -44,12 +44,24 @@ public class SystemCommandSecurityTest extends SshCommandTestBase {
 
 
         assertCommand(vieweruser, "system:name", Result.OK);
+        assertCommand(vieweruser, "system:name foo", Result.NO_CREDENTIALS);
+        assertCommand(vieweruser, "system:framework", Result.OK);
+        assertCommand(vieweruser, "system:framework equinox", Result.NO_CREDENTIALS);
+        assertCommand(vieweruser, "system:framework felix", Result.NO_CREDENTIALS);
+        assertCommand(vieweruser, "system:framework -debug", Result.NO_CREDENTIALS);
+        assertCommand(vieweruser, "system:framework -nodebug", Result.NO_CREDENTIALS);
         assertCommand(vieweruser, "system:start-level", Result.OK);
         assertCommand(vieweruser, "system:start-level 150", Result.NO_CREDENTIALS);
         assertCommand(vieweruser, "system:property", Result.NOT_FOUND);
         assertCommand(vieweruser, "system:shutdown", Result.NOT_FOUND);
 
         assertCommand(manageruser, "system:name", Result.OK);
+        assertCommand(manageruser, "system:name foo", Result.NO_CREDENTIALS);
+        assertCommand(manageruser, "system:framework", Result.OK);
+        assertCommand(manageruser, "system:framework equinox", Result.NO_CREDENTIALS);
+        assertCommand(manageruser, "system:framework felix", Result.NO_CREDENTIALS);
+        assertCommand(manageruser, "system:framework -debug", Result.NO_CREDENTIALS);
+        assertCommand(manageruser, "system:framework -nodebug", Result.NO_CREDENTIALS);
         assertCommand(manageruser, "system:start-level", Result.OK);
         assertCommand(manageruser, "system:start-level 0", Result.NO_CREDENTIALS);
         assertCommand(manageruser, "system:start-level  1 ", Result.NO_CREDENTIALS);
@@ -59,6 +71,11 @@ public class SystemCommandSecurityTest extends SshCommandTestBase {
         assertCommand(manageruser, "system:shutdown", Result.NOT_FOUND);
 
         assertCommand("karaf", "system:name", Result.OK);
+        assertCommand("karaf", "system:name root", Result.OK);
+        assertCommand("karaf", "system:framework", Result.OK);
+        assertCommand("karaf", "system:framework -debug", Result.OK);
+        assertCommand("karaf", "system:framework -nodebug", Result.OK);
+        assertCommand("karaf", "system:framework felix", Result.OK);
         assertCommand("karaf", "system:start-level", Result.OK);
         assertCommand("karaf", "system:start-level 99", Result.OK);
         Assert.assertTrue(assertCommand("karaf", "system:start-level", Result.OK).contains("99"));

@@ -61,6 +61,14 @@ public class BundleSshCommandSecurityTest extends SshCommandTestBase {
         assertCommand("karaf", "bundle:start -f 999", Result.OK);
         assertCommand("karaf", "bundle:start 999", Result.OK);
 
+        assertCommand(vieweruser, "bundle:start-level 999", Result.NOT_FOUND);
+        assertCommand(vieweruser, "bundle:start-level 999 100", Result.NOT_FOUND);
+        assertCommand(manageruser, "bundle:start-level 999 40", Result.NO_CREDENTIALS);
+        assertCommand(manageruser, "bundle:start-level 999", Result.OK);
+        assertCommand(manageruser, "bundle:start-level 999 100", Result.OK);
+        assertCommand("karaf", "bundle:start-level 999 40", Result.OK);
+        assertCommand("karaf", "bundle:start-level 999 100", Result.OK);
+
         assertCommand(vieweruser, "bundle:stop 999", Result.NOT_FOUND);
         assertCommand(manageruser, "bundle:stop -f 999", Result.NO_CREDENTIALS);
         assertCommand(manageruser, "bundle:stop 999", Result.OK);
@@ -82,5 +90,17 @@ public class BundleSshCommandSecurityTest extends SshCommandTestBase {
         assertCommand(vieweruser, "bundle:install xyz", Result.NOT_FOUND);
         assertCommand(manageruser, "bundle:install xyz", Result.NOT_FOUND);
         assertCommand("karaf", "bundle:install xyz", Result.OK);
+
+        assertCommand(vieweruser, "bundle:dynamic-import 999", Result.NOT_FOUND);
+        assertCommand(manageruser, "bundle:dynamic-import 999", Result.OK);
+        assertCommand("karaf", "bundle:dynamic-import 999", Result.OK);
+
+        assertCommand(vieweruser, "bundle:resolve 999", Result.NOT_FOUND);
+        assertCommand(manageruser, "bundle:resolve 999", Result.OK);
+        assertCommand("karaf", "bundle:resolve 999", Result.OK);
+
+        assertCommand(vieweruser, "bundle:load-test --help", Result.NOT_FOUND);
+        assertCommand(manageruser, "bundle:load-test --help", Result.NOT_FOUND);
+        assertCommand("karaf", "bundle:load-test --help", Result.OK);
     }
 }

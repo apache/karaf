@@ -50,4 +50,12 @@ public class SystemServiceImplTest {
         String nameAfter = props.getProperty("karaf.name");
         Assert.assertEquals(NEW_NAME, nameAfter);
     }
+
+    @Test
+    public void testSetEmptyName() {
+        SystemServiceImpl system = new SystemServiceImpl();
+        Assert.assertThrows(IllegalArgumentException.class, () -> system.setName(null));
+        Assert.assertThrows(IllegalArgumentException.class, () -> system.setName(""));
+        Assert.assertThrows(IllegalArgumentException.class, () -> system.setName(" "));
+    }
 }

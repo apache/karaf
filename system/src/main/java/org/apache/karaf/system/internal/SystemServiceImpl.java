@@ -165,6 +165,9 @@ public class SystemServiceImpl implements SystemService {
 
     @Override
     public void setName(String name) {
+        if (name == null || name.isBlank()) {
+            throw new IllegalArgumentException("Instance name can't be empty");
+        }
         try {
             String karafEtc = bundleContext.getProperty("karaf.etc");
             File etcDir = new File(karafEtc);
