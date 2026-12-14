@@ -88,6 +88,7 @@ public class FileAccessGuardTest {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         PrintStream ps = new PrintStream(out, true);
         Session session = factory.create(new ByteArrayInputStream(new byte[0]), ps, ps);
+        session.currentDir(dir);
         try {
             Object result = session.execute(command);
             if (result != null) {
@@ -105,9 +106,15 @@ public class FileAccessGuardTest {
         return path.toUri().toString();
     }
 
+    // An absolute path as a shell argument, for the built-ins that open their arguments as paths (not cat and sort,
+    // which open them as URLs). Gogo treats '\' as an escape character, so Windows separators are replaced by '/'.
+    private static String arg(Path path) {
+        return "'" + path.toString().replace(File.separatorChar, '/') + "'";
+    }
+
     @Test
     public void allowedFileIsCheckedThenRead() {
-        assertTrue(execute("cat " + secret).contains(SECRET));
+        assertTrue(execute("cat secret.txt").contains(SECRET));
         assertEquals(Collections.singletonList("cat " + uri(secret)), checked);
     }
 
@@ -116,7 +123,7 @@ public class FileAccessGuardTest {
         deny = true;
         for (String command : new String[] {"cat", "head", "tail", "wc -c", "sort", "less", "grep -i S3CR3T"}) {
             checked.clear();
-            String output = execute(command + " " + secret);
+            String output = execute(command + " secret.txt");
             assertFalse(command + " read the file: " + output, output.contains(SECRET) || output.contains(" 15 "));
             assertTrue(command + ": " + output, output.contains("Insufficient credentials"));
             String name = command.split(" ")[0];
@@ -152,13 +159,13 @@ public class FileAccessGuardTest {
     public void tacDoesNotWriteADeniedFile() {
         deny = true;
         Path target = dir.resolve("written.txt");
-        String output = execute("echo hello | tac " + target);
+        String output = execute("echo hello | tac " + arg(target));
         assertTrue(output, output.contains("Insufficient credentials"));
         assertFalse(Files.exists(target));
         assertEquals(Collections.singletonList("tac " + uri(target)), checked);
 
         checked.clear();
-        execute("echo hello | tac -a " + target);
+        execute("echo hello | tac -a " + arg(target));
         assertFalse(Files.exists(target));
         assertEquals(Collections.singletonList("tac " + uri(target)), checked);
     }
@@ -166,17 +173,17 @@ public class FileAccessGuardTest {
     @Test
     public void lsAndCdAreChecked() {
         deny = true;
-        String output = execute("shell:ls " + dir);
+        String output = execute("shell:ls " + arg(dir));
         assertFalse(output, output.contains("secret.txt"));
         assertEquals(Collections.singletonList("ls " + uri(dir)), checked);
 
         checked.clear();
+        // ls lists the current directory
         execute("shell:ls");
-        assertEquals(1, checked.size());
-        assertTrue(checked.get(0), checked.get(0).startsWith("ls file:"));
+        assertEquals(Collections.singletonList("ls " + uri(dir)), checked);
 
         checked.clear();
-        execute("cd " + dir);
+        execute("cd " + arg(dir));
         assertEquals(Collections.singletonList("cd " + uri(dir)), checked);
     }
 
@@ -189,14 +196,14 @@ public class FileAccessGuardTest {
         assertEquals(Collections.singletonList("cat http://127.0.0.1:1/internal"), checked);
 
         checked.clear();
-        execute("sort file://" + secret);
+        execute("sort " + uri(secret));
         assertEquals(Collections.singletonList("sort " + uri(secret)), checked);
     }
 
     @Test
     public void relativeLocationsAreResolvedAndNormalized() throws Exception {
         Path sub = Files.createDirectory(dir.resolve("sub"));
-        String output = execute("cd " + sub + " ; cat ../secret.txt ; head ../sub/../secret.txt");
+        String output = execute("cd " + arg(sub) + " ; cat ../secret.txt ; head ../sub/../secret.txt");
         assertTrue(output, output.contains(SECRET));
         assertEquals(List.of("cd " + uri(sub), "cat " + uri(secret), "head " + uri(secret)), checked);
     }
@@ -204,7 +211,7 @@ public class FileAccessGuardTest {
     @Test
     public void commandsWithoutFilesAreNotChecked() {
         deny = true;
-        assertTrue(execute("echo " + secret).contains(secret.toString()));
+        assertTrue(execute("echo " + arg(secret)).contains(secret.toString().replace(File.separatorChar, '/')));
         execute("pwd");
         execute("date");
         assertEquals(Collections.emptyList(), checked);
