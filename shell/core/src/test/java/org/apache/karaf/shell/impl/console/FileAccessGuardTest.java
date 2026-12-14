@@ -76,8 +76,12 @@ public class FileAccessGuardTest {
 
     @After
     public void tearDown() {
-        factory.stop();
-        threadIO.stop();
+        if (factory != null) {
+            factory.stop();
+        }
+        if (threadIO != null) {
+            threadIO.stop();
+        }
     }
 
     private String execute(String command) {
