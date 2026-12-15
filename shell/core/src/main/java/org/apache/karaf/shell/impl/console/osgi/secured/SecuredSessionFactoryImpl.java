@@ -24,6 +24,7 @@ import java.security.AccessController;
 import java.security.Principal;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.Dictionary;
 import java.util.HashMap;
 import java.util.Iterator;
@@ -31,11 +32,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.WeakHashMap;
+import java.util.function.Predicate;
 
 import javax.security.auth.Subject;
 
 import org.apache.felix.gogo.runtime.CommandNotFoundException;
 import org.apache.felix.gogo.runtime.CommandSessionImpl;
+import org.apache.felix.service.command.CommandSession;
 import org.apache.felix.service.command.Function;
 import org.apache.felix.service.threadio.ThreadIO;
 import org.apache.karaf.jaas.boot.principal.RolePrincipal;
@@ -62,6 +65,9 @@ public class SecuredSessionFactoryImpl extends SessionFactoryImpl implements Con
     private static final String SHELL_SCOPE = "shell";
     private static final String SHELL_INVOKE = ".invoke";
     private static final String SHELL_REDIRECT = ".redirect";
+    private static final String SHELL_FILE = ".file";
+    // Role needed for SHELL_FILE when the shell ACL has no rule for it, for example in an etc/ kept from an older version
+    private static final String SHELL_FILE_DEFAULT_ROLE = "admin";
 
     private static final Logger LOGGER = LoggerFactory.getLogger(SecuredSessionFactoryImpl.class);
 
@@ -96,6 +102,31 @@ public class SecuredSessionFactoryImpl extends SessionFactoryImpl implements Con
     protected Path redirect(CommandSessionImpl session, Path path, int mode) {
         checkSecurity(SHELL_SCOPE, SHELL_REDIRECT, Arrays.asList(path, mode));
         return super.redirect(session, path, mode);
+    }
+
+    @Override
+    protected void checkFileAccess(CommandSession session, String command, String location) {
+        // Like the other checks, this uses the subject of the current thread, which Gogo's pipeline threads inherit
+        // from the session thread (each session has its own thread pool)
+        Dictionary<String, Object> config = getScopeConfig(SHELL_SCOPE);
+        if (!isFileAccessAllowed(config, command, location, SecuredSessionFactoryImpl::currentUserHasRole)) {
+            throw new SecurityException("Insufficient credentials to access " + location);
+        }
+    }
+
+    /**
+     * Unlike commands, which anyone can run when no ACL rule matches them, file access fails closed: when no rule
+     * matches {@code .file}, only {@code admin} has it. The rules see the arguments as {@code [command, location]}.
+     */
+    static boolean isFileAccessAllowed(Dictionary<String, Object> config, String command, String location,
+                                       Predicate<String> hasRole) {
+        List<String> roles = new ArrayList<>();
+        if (config == null || ACLConfigurationParser.getRolesForInvocation(SHELL_FILE,
+                new Object[] { Arrays.asList(command, location).toString() }, null, config, roles)
+                == ACLConfigurationParser.Specificity.NO_MATCH) {
+            roles = Collections.singletonList(SHELL_FILE_DEFAULT_ROLE);
+        }
+        return roles.stream().anyMatch(hasRole);
     }
 
     @Override

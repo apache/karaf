@@ -25,6 +25,7 @@ import org.ops4j.pax.exam.spi.reactors.ExamReactorStrategy;
 import org.ops4j.pax.exam.spi.reactors.PerClass;
 
 import static org.jline.keymap.KeyMap.ctrl;
+import static org.junit.Assert.assertTrue;
 
 /**
  * This test exercises the Shell Command ACL for the shell scope commands as defined in
@@ -184,5 +185,26 @@ public class ShellCommandSecurityTest extends SshCommandTestBase {
             Files.deleteIfExists(targetFile);
             Files.deleteIfExists(tempDir);
         }
+    }
+
+    /**
+     * The .file rule checks the files, directories and URLs given to the file built-ins. The built-ins that a viewer
+     * may not run at all are covered by testShellFileCommandSecurityViaSsh.
+     */
+    @Test
+    public void testFileBuiltinsViaSsh() throws Exception {
+        String vieweruser = "view" + System.nanoTime() + "_" + counter++;
+
+        addViewer(vieweruser);
+
+        // A viewer can run cd, but can't use it to reach a directory
+        assertCommand(vieweruser, "cd etc", Result.NO_CREDENTIALS);
+
+        // An admin passes the .file rule
+        String output = assertCommand("karaf", "cat etc/users.properties", Result.OK);
+        assertTrue(output, output.contains("admingroup"));
+        assertCommand("karaf", "shell:ls etc", Result.OK);
+        output = assertCommand("karaf", "cd etc; shell:ls", Result.OK);
+        assertTrue(output, output.contains("users.properties"));
     }
 }
