@@ -13,6 +13,18 @@
  */
 package org.apache.karaf.itests.features;
 
+import static org.junit.Assert.assertNotNull;
+
+import java.io.StringReader;
+import java.lang.reflect.Method;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.EnumSet;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Set;
+
+import org.apache.karaf.features.FeaturesService;
 import org.apache.karaf.itests.BaseTest;
 import org.junit.Ignore;
 import org.junit.Test;
@@ -20,6 +32,8 @@ import org.junit.runner.RunWith;
 import org.ops4j.pax.exam.junit.PaxExam;
 import org.ops4j.pax.exam.spi.reactors.ExamReactorStrategy;
 import org.ops4j.pax.exam.spi.reactors.PerClass;
+import org.osgi.framework.Bundle;
+import org.xml.sax.InputSource;
 
 @RunWith(PaxExam.class)
 @ExamReactorStrategy(PerClass.class)
@@ -49,6 +63,61 @@ public class SpecsFeaturesTest extends BaseTest {
     public void installJaxbFeature() throws Exception {
         installAssertAndUninstallFeatures("jaxb");
     }
+
+    @Test
+    public void compileSchemaWithXjcFromJaxbFeature() throws Exception {
+        // the jaxb feature bundles are dependencies: XJC is only installed when something imports it
+        Map<String, Set<String>> requirements = Collections.singletonMap(FeaturesService.ROOT_REGION,
+                new HashSet<>(Arrays.asList("feature:jaxb",
+                        "requirement:osgi.wiring.package;filter:=\"(osgi.wiring.package=com.sun.tools.xjc.api)\"")));
+        EnumSet<FeaturesService.Option> options = EnumSet.of(FeaturesService.Option.NoAutoRefreshBundles);
+        featureService.addRequirements(requirements, options);
+        ClassLoader tccl = Thread.currentThread().getContextClassLoader();
+        try {
+            Bundle xjc = Arrays.stream(bundleContext.getBundles())
+                    .filter(bundle -> bundle.getLocation().startsWith("wrap:mvn:org.glassfish.jaxb/jaxb-xjc/"))
+                    .findFirst()
+                    .orElseThrow(() -> new AssertionError("XJC is not installed"));
+            // like JaxbUtil, set the context class loader so that JAXB finds its implementation
+            Thread.currentThread().setContextClassLoader(getClass().getClassLoader());
+
+            Class<?> schemaCompilerClass = xjc.loadClass("com.sun.tools.xjc.api.SchemaCompiler");
+            Object compiler = xjc.loadClass("com.sun.tools.xjc.api.XJC").getMethod("createSchemaCompiler").invoke(null);
+            InputSource schema = new InputSource(new StringReader(XJC_SCHEMA));
+            schema.setSystemId("urn:xjc:person.xsd");
+            schemaCompilerClass.getMethod("parseSchema", InputSource.class).invoke(compiler, schema);
+            Object model = schemaCompilerClass.getMethod("bind").invoke(compiler);
+            assertNotNull("XJC failed to bind the schema", model);
+
+            Method generateCode = Arrays.stream(xjc.loadClass("com.sun.tools.xjc.api.S2JJAXBModel").getMethods())
+                    .filter(method -> method.getName().equals("generateCode"))
+                    .findFirst()
+                    .orElseThrow(() -> new AssertionError("S2JJAXBModel.generateCode not found"));
+            Object codeModel = generateCode.invoke(model, null, null);
+            assertNotNull("XJC failed to generate the code", codeModel);
+            Method getClass = codeModel.getClass().getMethod("_getClass", String.class);
+            for (String generated : Arrays.asList("xjc.Person", "xjc.Address", "xjc.Color", "xjc.ObjectFactory")) {
+                assertNotNull(generated + " was not generated", getClass.invoke(codeModel, generated));
+            }
+        } finally {
+            Thread.currentThread().setContextClassLoader(tccl);
+            featureService.removeRequirements(requirements, options);
+        }
+    }
+
+    // covers the customization (annotation), enumeration and schema fragment javadoc code paths
+    private static final String XJC_SCHEMA =
+            "<xs:schema xmlns:xs='http://www.w3.org/2001/XMLSchema' xmlns:p='urn:xjc' targetNamespace='urn:xjc'"
+            + " elementFormDefault='qualified'>"
+            + "<xs:annotation><xs:documentation>XJC test schema</xs:documentation></xs:annotation>"
+            + "<xs:simpleType name='color'><xs:restriction base='xs:string'>"
+            + "<xs:enumeration value='red'/><xs:enumeration value='green'/></xs:restriction></xs:simpleType>"
+            + "<xs:complexType name='address'><xs:sequence>"
+            + "<xs:element name='city' type='xs:string'/></xs:sequence></xs:complexType>"
+            + "<xs:element name='person'><xs:complexType><xs:sequence>"
+            + "<xs:element name='name' type='xs:string'/><xs:element name='age' type='xs:int'/>"
+            + "<xs:element name='color' type='p:color'/><xs:element name='address' type='p:address'/>"
+            + "</xs:sequence></xs:complexType></xs:element></xs:schema>";
 
     @Test
     public void installJwsFeature() throws Exception {

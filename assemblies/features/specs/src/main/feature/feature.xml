@@ -51,6 +51,15 @@
         <bundle start-level="20" dependency="true">mvn:org.glassfish.jaxb/txw2/${spec.jaxb.version}</bundle>
         <bundle start-level="20" dependency="true">mvn:com.sun.istack/istack-commons-runtime/${istack-commons-runtime.version}</bundle>
         <bundle start-level="20" dependency="true">mvn:jakarta.activation/jakarta.activation-api/${spec.activation.version}</bundle>
+        <!-- XJC and its dependencies: jaxb-xjc has no OSGi metadata, so it is wrapped with optional imports -->
+        <bundle start-level="20" dependency="true">mvn:org.glassfish.jaxb/codemodel/${spec.jaxb.version}</bundle>
+        <!-- export the packages of the xsom module, xjc uses com.sun.xml.xsom.impl.util -->
+        <bundle start-level="20" dependency="true">wrap:mvn:org.glassfish.jaxb/xsom/${spec.jaxb.version}$overwrite=merge&amp;Export-Package=!com.sun.xml.xsom.impl.parser.state,!com.sun.xml.xsom.impl.scd,com.sun.xml.xsom.*;version=${spec.jaxb.version}</bundle>
+        <bundle start-level="20" dependency="true">mvn:com.sun.xml.bind.external/rngom/${spec.jaxb.version}</bundle>
+        <!-- org.relaxng.datatype is only used to bridge legacy datatype libraries -->
+        <bundle start-level="20" dependency="true">wrap:mvn:com.sun.xml.bind.external/relaxng-datatype/${spec.jaxb.version}$overwrite=merge&amp;Import-Package=org.relaxng.datatype;resolution:=optional,*</bundle>
+        <bundle start-level="20" dependency="true">mvn:com.sun.xml.dtd-parser/dtd-parser/${dtd-parser.version}</bundle>
+        <bundle start-level="20" dependency="true">mvn:com.sun.istack/istack-commons-tools/${istack-commons-runtime.version}</bundle>
         <bundle start-level="20" dependency="true">wrap:mvn:org.glassfish.jaxb/jaxb-xjc/${spec.jaxb.version}</bundle>
     </feature>
 
