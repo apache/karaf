@@ -25,6 +25,7 @@ import static org.junit.Assert.assertTrue;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.IOException;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -33,9 +34,14 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
+import org.apache.felix.gogo.jline.Shell;
 import org.apache.felix.gogo.runtime.threadio.ThreadIOImpl;
 import org.apache.felix.service.command.CommandSession;
 import org.apache.karaf.shell.api.console.Session;
+import org.jline.reader.LineReader;
+import org.jline.reader.LineReaderBuilder;
+import org.jline.terminal.Terminal;
+import org.jline.terminal.impl.DumbTerminal;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Rule;
@@ -45,6 +51,7 @@ import org.junit.rules.TemporaryFolder;
 public class FileAccessGuardTest {
 
     private static final String SECRET = "s3cr3t-content";
+    private static final String HISTORY_ENTRY = "echo history-entry";
 
     @Rule
     public TemporaryFolder tmp = new TemporaryFolder();
@@ -85,11 +92,24 @@ public class FileAccessGuardTest {
     }
 
     private String execute(String command) {
+        return execute(command, false);
+    }
+
+    // With history, the session gets a line reader whose history holds HISTORY_ENTRY, as a console session does
+    private String execute(String command, boolean history) {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         PrintStream ps = new PrintStream(out, true);
         Session session = factory.create(new ByteArrayInputStream(new byte[0]), ps, ps);
         session.currentDir(dir);
+        Terminal terminal = null;
         try {
+            if (history) {
+                terminal = new DumbTerminal(new ByteArrayInputStream(new byte[0]), ps);
+                LineReader reader = LineReaderBuilder.builder().terminal(terminal).build();
+                reader.getHistory().attach(reader);
+                reader.getHistory().add(HISTORY_ENTRY);
+                session.put(Shell.VAR_READER, reader);
+            }
             Object result = session.execute(command);
             if (result != null) {
                 ps.println(result);
@@ -98,6 +118,13 @@ public class FileAccessGuardTest {
             ps.println(e);
         } finally {
             session.close();
+            if (terminal != null) {
+                try {
+                    terminal.close();
+                } catch (IOException e) {
+                    // ignore
+                }
+            }
         }
         return out.toString();
     }
@@ -168,6 +195,40 @@ public class FileAccessGuardTest {
         execute("echo hello | tac -a " + arg(target));
         assertFalse(Files.exists(target));
         assertEquals(Collections.singletonList("tac " + uri(target)), checked);
+    }
+
+    @Test
+    public void historyFilesAreChecked() {
+        deny = true;
+        Path target = dir.resolve("history.txt");
+        for (String option : new String[] {"-W", "-A", "-WI", "-I -A"}) {
+            checked.clear();
+            String output = execute("history " + option + " " + arg(target), true);
+            assertTrue(option + ": " + output, output.contains("Insufficient credentials"));
+            assertFalse(option, Files.exists(target));
+            assertEquals(Collections.singletonList("history " + uri(target)), checked);
+        }
+
+        checked.clear();
+        String output = execute("history -R " + arg(secret), true);
+        assertTrue(output, output.contains("Insufficient credentials"));
+        assertEquals(Collections.singletonList("history " + uri(secret)), checked);
+
+        // FILE is resolved against the current directory
+        checked.clear();
+        execute("history -W history.txt", true);
+        assertEquals(Collections.singletonList("history " + uri(target)), checked);
+    }
+
+    @Test
+    public void historyWithoutFileIsNotChecked() {
+        deny = true;
+        String output = execute("history", true);
+        assertTrue(output, output.contains(HISTORY_ENTRY));
+        // -m takes its pattern from the arguments, which isn't a file
+        output = execute("history -m 'echo*'", true);
+        assertTrue(output, output.contains(HISTORY_ENTRY));
+        assertEquals(Collections.emptyList(), checked);
     }
 
     @Test

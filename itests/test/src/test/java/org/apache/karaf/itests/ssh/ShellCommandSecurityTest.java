@@ -126,6 +126,9 @@ public class ShellCommandSecurityTest extends SshCommandTestBase {
         File written = new File(System.getProperty("karaf.data"), vieweruser + ".txt");
         assertCommand(vieweruser, "echo foo | tac " + written.getAbsolutePath(), Result.NO_CREDENTIALS);
         assertFalse(written.exists());
+        assertCommand(vieweruser, "history -W " + written.getAbsolutePath(), Result.NO_CREDENTIALS);
+        assertFalse(written.exists());
+        assertCommand(vieweruser, "history -R etc/users.properties", Result.NO_CREDENTIALS);
         assertCommand(vieweruser, "shell:source etc/users.properties", Result.NOT_FOUND);
 
         // Standard input is open to every user
