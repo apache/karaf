@@ -1503,18 +1503,26 @@ public class Builder {
     }
 
     private MavenResolver createMavenResolver() {
-        Dictionary<String, String> props = new Hashtable<>();
-        if (offline) {
-            props.put(ORG_OPS4J_PAX_URL_MVN_PID + "offline", "true");
-        }
-        if (localRepository != null) {
-            props.put(ORG_OPS4J_PAX_URL_MVN_PID + ".localRepository", localRepository);
-        }
-        if (mavenRepositories != null) {
-            props.put(ORG_OPS4J_PAX_URL_MVN_PID + ".repositories", mavenRepositories);
-        }
+        Dictionary<String, String> props = mavenResolverConfiguration(ORG_OPS4J_PAX_URL_MVN_PID);
         MavenResolver resolver = MavenResolvers.createMavenResolver(props, ORG_OPS4J_PAX_URL_MVN_PID);
         return resolverWrapper.apply(resolver);
+    }
+
+    /**
+     * Returns the configuration of the Maven resolver, with the keys prefixed with the given configuration PID.
+     */
+    Dictionary<String, String> mavenResolverConfiguration(String pid) {
+        Dictionary<String, String> props = new Hashtable<>();
+        if (offline) {
+            props.put(pid + ".offline", "true");
+        }
+        if (localRepository != null) {
+            props.put(pid + ".localRepository", localRepository);
+        }
+        if (mavenRepositories != null) {
+            props.put(pid + ".repositories", mavenRepositories);
+        }
+        return props;
     }
 
     /**
