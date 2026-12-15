@@ -519,7 +519,7 @@ By default, Apache Karaf defines the following commands ACLs:
  Modifying Maven configuration (`maven:http-proxy`, `maven:password`, `maven:repository-add`, `maven:repository-change`, `maven:repository-remove`) or viewing passwords with `-x` requires the `admin` role, whereas read-only commands (`maven:summary`, `maven:http-proxy-list`, `maven:repository-list`) require the `viewer` role.
 * `etc/org.apache.karaf.command.acl.shell.cfg` configuration file defines the ACL for `shell:*` and "direct" commands.
  Only the users with `admin` role can execute `shell:nano` (`shell:edit`), `shell:exec`, `shell:new`, `shell:java`, `shell:source`, `shell:addCommand`, `shell:removeCommand`, `shell:alias -p`/`--persist`, as well as shell reflection (`.invoke`) and I/O redirection (`.redirect`).
- The `.file` rule controls the files, directories and URLs given as argument to the file built-ins (`cat`, `grep`, `head`, `tail`, `less`, `ls`, `sort`, `wc`, `cd` and `tac`):
+ The `.file` rule controls the files, directories and URLs given as argument to the file built-ins (`cat`, `grep`, `head`, `tail`, `less`, `ls`, `sort`, `wc`, `cd` and `tac`), and the file given to `history -A`, `-R` or `-W`:
  only the users with `admin` role can access them, and this is also the default when no rule matches `.file`. Reading standard input, for example in `bundle:list | grep foo`, is open to any user.
  The other `shell:*` commands can be executed by any user.
 * `etc/org.apache.karaf.command.acl.system.cfg` configuration file defines the ACL for `system:*` commands.
