@@ -22,6 +22,7 @@ import org.slf4j.LoggerFactory;
 
 import java.io.*;
 import java.net.URL;
+import java.nio.charset.StandardCharsets;
 
 public class JacksonUtil {
 
@@ -45,7 +46,8 @@ public class JacksonUtil {
     }
 
     public static boolean isJson(InputStream inputStream) throws IOException {
-        try (BufferedReader reader = new BufferedReader(new InputStreamReader(inputStream))) {
+        try (BufferedReader reader = new BufferedReader(new InputStreamReader(inputStream, StandardCharsets.UTF_8))) {
+            skipByteOrderMark(reader);
             String line;
             while ((line = reader.readLine()) != null) {
                 line = line.trim();
@@ -60,6 +62,17 @@ public class JacksonUtil {
             }
         }
         return false;
+    }
+
+    /**
+     * Skip a leading byte order mark, which editors may write at the start of a UTF-8 file:
+     * {@link String#trim()} does not remove it, so the first line would not start with '{'.
+     */
+    private static void skipByteOrderMark(BufferedReader reader) throws IOException {
+        reader.mark(1);
+        if (reader.read() != '\uFEFF') {
+            reader.reset();
+        }
     }
 
     public static Features unmarshal(String uri) throws IOException {
