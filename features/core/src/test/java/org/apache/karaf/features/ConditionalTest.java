@@ -19,8 +19,10 @@ package org.apache.karaf.features;
 import static org.hamcrest.Matchers.contains;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertThat;
+import static org.junit.Assert.assertTrue;
 
 import java.net.URI;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.apache.karaf.features.internal.service.RepositoryImpl;
 import org.junit.Test;
@@ -40,18 +42,35 @@ public class ConditionalTest {
 
     @Test
     public void testLoadThroughOpener() throws Exception {
-        verifyOpened(getClass().getResource("internal/service/f06.xml").toURI());
+        verifyOpened(getClass().getResource("internal/service/f06.xml").toURI(), "f06.xml");
     }
 
     @Test
     public void testLoadJsonThroughOpener() throws Exception {
-        verifyOpened(getClass().getResource("internal/service/f06.json").toURI());
+        verifyOpened(getClass().getResource("internal/service/f06.json").toURI(), "f06.json");
     }
 
-    private static void verifyOpened(URI uri) {
-        RepositoryImpl r = new RepositoryImpl(uri, false, opened -> opened.toURL().openStream());
+    // No mvn URL handler is registered here, as without Pax URL: only the opener can read these.
+
+    @Test
+    public void testLoadMavenThroughOpener() throws Exception {
+        verifyOpened(URI.create("mvn:org.apache.karaf.test/f06/1.0/xml/features"), "f06.xml");
+    }
+
+    @Test
+    public void testLoadMavenJsonThroughOpener() throws Exception {
+        verifyOpened(URI.create("mvn:org.apache.karaf.test/f06/1.0/json/features"), "f06.json");
+    }
+
+    private static void verifyOpened(URI uri, String resource) {
+        AtomicBoolean opened = new AtomicBoolean();
+        RepositoryImpl r = new RepositoryImpl(uri, false, u -> {
+            opened.set(true);
+            return ConditionalTest.class.getResourceAsStream("internal/service/" + resource);
+        });
+        assertTrue("repository not read through the opener", opened.get());
         verify(r);
-        assertEquals(uri.toString(), r.getFeatures()[0].getRepositoryUrl());
+        assertEquals(uri.toASCIIString(), r.getFeatures()[0].getRepositoryUrl());
     }
 
     private static void verify(RepositoryImpl r) {
