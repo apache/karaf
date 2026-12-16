@@ -91,6 +91,9 @@ public class EventAdminListener implements FeaturesListener {
             case RepositoryRemoved:
                 topic = EventConstants.TOPIC_REPOSITORY_REMOVED;
                 break;
+            case RepositoryRefreshed:
+                topic = EventConstants.TOPIC_REPOSITORY_REFRESHED;
+                break;
             default:
                 throw new IllegalStateException("Unknown repository event type: " + event.getType());
             }

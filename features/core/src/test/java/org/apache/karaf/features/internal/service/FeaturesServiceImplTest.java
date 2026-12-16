@@ -26,14 +26,17 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.EnumSet;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Hashtable;
 import java.util.Map;
+import java.util.Set;
 
 import org.apache.felix.resolver.ResolverImpl;
 import org.apache.karaf.features.Feature;
 import org.apache.karaf.features.FeatureState;
 import org.apache.karaf.features.FeaturesService;
 import org.apache.karaf.features.FeaturesService.Option;
+import org.apache.karaf.features.RepositoryEvent;
 import org.apache.karaf.features.internal.download.DownloadManager;
 import org.apache.karaf.features.internal.resolver.Slf4jResolverLog;
 import org.apache.karaf.features.internal.service.BundleInstallSupport.FrameworkInfo;
@@ -154,6 +157,32 @@ public class FeaturesServiceImplTest extends AbstractFeaturesServiceTest {
         assertNotInstalled(featureService, b1Feature);
     }
     
+    @Test
+    public void testRefreshFeaturesEvents() throws Exception {
+        URI repoB = createTempRepo("<features name='test' xmlns='http://karaf.apache.org/xmlns/features/v1.0.0'>"
+                + "  <feature name='f2' version='1.0'><bundle>file:bundle2</bundle></feature>"
+                + "</features>");
+        URI repoA = createTempRepo("<features name='test' xmlns='http://karaf.apache.org/xmlns/features/v1.0.0'>"
+                + "  <repository>%s</repository>"
+                + "  <feature name='f1' version='1.0'><bundle>file:bundle1</bundle></feature>"
+                + "</features>", repoB);
+        FeaturesService featureService = createTestFeatureService();
+        featureService.addRepository(repoA);
+        assertNotNull(featureService.getFeature("f2"));
+        RepositoryEvents events = new RepositoryEvents();
+        featureService.registerListener(events);
+
+        featureService.refreshFeatures(EnumSet.noneOf(Option.class));
+
+        Set<URI> refreshed = new HashSet<>();
+        for (RepositoryEvent event : events.received) {
+            assertEquals(RepositoryEvent.EventType.RepositoryRefreshed, event.getType());
+            refreshed.add(event.getRepository().getURI());
+        }
+        assertEquals(new HashSet<>(Arrays.asList(repoA, repoB)), refreshed);
+        assertEquals(2, events.received.size());
+    }
+
     @Test
     public void testGetFeatureWithVersion() throws Exception {
         final FeaturesService featureService = createTestFeatureService();

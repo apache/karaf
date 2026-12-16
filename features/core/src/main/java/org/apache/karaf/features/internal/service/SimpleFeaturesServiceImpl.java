@@ -391,12 +391,24 @@ public class SimpleFeaturesServiceImpl implements FeaturesService, BootManaged, 
 
     @Override
     public void refreshRepositories(Set<URI> uris) throws Exception {
+        Set<String> reloaded;
         synchronized (lock) {
+            // collect uris before they're evicted
+            reloaded = collectRepositoryUris(uris);
             for (URI uri : uris) {
                 repositories.removeRepository(uri);
-                repositories.addRepository(repositories.create(uri, true));
             }
             featureCache = null;
+        }
+        getFeatureCache();
+        Repository[] refreshed;
+        synchronized (lock) {
+            // the refreshed repositories may now reference ones that were not loaded before
+            reloaded.addAll(collectRepositoryUris(uris));
+            refreshed = repositories.listMatchingRepositories(reloaded);
+        }
+        for (Repository repository : refreshed) {
+            callListeners(new RepositoryEvent(repository, RepositoryEvent.EventType.RepositoryRefreshed, false));
         }
     }
 
@@ -722,9 +734,9 @@ public class SimpleFeaturesServiceImpl implements FeaturesService, BootManaged, 
         for (Repository r : this.repositories.listRepositories()) {
             uris.add(r.getURI());
         }
-        this.refreshRepositories(uris);
         this.featuresProcessor = new FeaturesProcessorImpl(cfg);
         this.repositories = new RepositoryCacheImpl(featuresProcessor, this::openMavenUri);
+        this.refreshRepositories(uris);
 
         State state = copyState();
         doProvisionInThread(state.requirements, state, options);
@@ -742,6 +754,22 @@ public class SimpleFeaturesServiceImpl implements FeaturesService, BootManaged, 
         synchronized (lock) {
             return this.state.copy();
         }
+    }
+
+    private Set<String> collectRepositoryUris(Set<URI> uris) {
+        Set<String> collected = new HashSet<>();
+        Queue<String> toVisit = new ArrayDeque<>();
+        uris.forEach(u -> toVisit.add(u.toString()));
+        while (!toVisit.isEmpty()) {
+            String uri = toVisit.remove();
+            Repository repo = repositories.getRepository(uri);
+            if (collected.add(uri) && repo != null) {
+                for (URI u : repo.getRepositories()) {
+                    toVisit.add(u.toString());
+                }
+            }
+        }
+        return collected;
     }
 
     protected Map<String, Map<String, Feature>> getFeatureCache() throws Exception {
