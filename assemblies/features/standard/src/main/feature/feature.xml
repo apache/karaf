@@ -254,6 +254,12 @@ ls = admin
 tac = admin
 source = admin
 history = admin
+#
+# Files, directories and URLs given as argument to the file built-ins (cat, grep, head, tail, less, ls, sort, wc,
+# cd and tac), for the users allowed to run them. Standard input isn't checked.
+# When no rule matches, only admin has access, so an etc/ kept from an older version is covered too.
+#
+.file = admin
         </config>
         <config name="org.apache.karaf.command.acl.scope_bundle">
 ################################################################################

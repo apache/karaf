@@ -155,6 +155,7 @@
             tac = admin
             source = admin
             history = admin
+            .file = admin
         </config>
         <config name="org.apache.karaf.command.acl.scope_bundle">
             #

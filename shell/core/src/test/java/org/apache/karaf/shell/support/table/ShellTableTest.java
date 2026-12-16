@@ -26,7 +26,6 @@ import java.io.FileInputStream;
 import java.io.PrintStream;
 
 import org.apache.felix.gogo.runtime.threadio.ThreadIOImpl;
-import org.apache.felix.service.threadio.ThreadIO;
 import org.apache.karaf.shell.support.ansi.SimpleAnsi;
 import org.junit.Test;
 
@@ -88,13 +87,18 @@ public class ShellTableTest {
         table.addRow().addContent("my first column value", "my second column value is quite long");
         table.size(50);
 
-        ThreadIO tio = new ThreadIOImpl();
+        ThreadIOImpl tio = new ThreadIOImpl();
         ByteArrayOutputStream baos = new ByteArrayOutputStream();
         PrintStream ps = new PrintStream(baos, false, encoding);
         table.print(ps, true);
-        tio.setStreams(new FileInputStream(FileDescriptor.in), ps, ps);
-
-        table.print(System.out);
+        // setStreams() replaces System.out with a ThreadPrintStream: stop() puts the original one back,
+        // otherwise the tests running after this one in the same JVM can't start their own ThreadIO
+        try {
+            tio.setStreams(new FileInputStream(FileDescriptor.in), ps, ps);
+            table.print(System.out);
+        } finally {
+            tio.stop();
+        }
 
         assertEquals(
                 "col1                  | col2\n" +
