@@ -18,24 +18,35 @@ package org.apache.karaf.features.internal.service;
 
 import java.io.File;
 import java.io.FileInputStream;
+import java.io.FileWriter;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.io.PrintWriter;
 import java.lang.reflect.Field;
 import java.net.*;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.EnumSet;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Hashtable;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import org.apache.felix.resolver.ResolverImpl;
 import org.apache.karaf.features.Feature;
+import org.apache.karaf.features.FeatureEvent;
 import org.apache.karaf.features.FeatureState;
+import org.apache.karaf.features.FeaturesListener;
 import org.apache.karaf.features.FeaturesService;
 import org.apache.karaf.features.TestBase;
 import org.apache.karaf.features.FeaturesService.Option;
+import org.apache.karaf.features.Repository;
+import org.apache.karaf.features.RepositoryEvent;
 import org.apache.karaf.features.internal.download.DownloadManager;
 import org.apache.karaf.features.internal.resolver.Slf4jResolverLog;
 import org.apache.karaf.features.internal.service.BundleInstallSupport.FrameworkInfo;
@@ -187,6 +198,138 @@ public class FeaturesServiceImplTest extends TestBase {
         assertNotInstalled(featureService, b1Feature);
     }
     
+    @Test
+    public void testRefreshFeaturesEvents() throws Exception {
+        URI repoB = createTempRepo("<features name='test' xmlns='http://karaf.apache.org/xmlns/features/v1.0.0'>"
+                + "  <feature name='f2' version='1.0'><bundle>file:bundle2</bundle></feature>"
+                + "</features>");
+        URI repoA = createTempRepo("<features name='test' xmlns='http://karaf.apache.org/xmlns/features/v1.0.0'>"
+                + "  <repository>%s</repository>"
+                + "  <feature name='f1' version='1.0'><bundle>file:bundle1</bundle></feature>"
+                + "</features>", repoB);
+        FeaturesService featureService = createTestFeatureService();
+        featureService.addRepository(repoA);
+        assertNotNull(featureService.getFeature("f2"));
+        RepositoryEvents events = new RepositoryEvents();
+        featureService.registerListener(events);
+
+        featureService.refreshFeatures(EnumSet.noneOf(Option.class));
+
+        Set<URI> refreshed = new HashSet<>();
+        for (RepositoryEvent event : events.received) {
+            assertEquals(RepositoryEvent.EventType.RepositoryRefreshed, event.getType());
+            refreshed.add(event.getRepository().getURI());
+        }
+        assertEquals(new HashSet<>(Arrays.asList(repoA, repoB)), refreshed);
+        assertEquals(2, events.received.size());
+    }
+
+    @Test
+    public void testRefreshRepositoryEvent() throws Exception {
+        URI uri = createTempRepo("<features name='test' xmlns='http://karaf.apache.org/xmlns/features/v1.0.0'>"
+                + "  <feature name='f1' version='1.0'><bundle>file:bundle1</bundle></feature>"
+                + "</features>");
+        FeaturesService svc = createTestFeatureService();
+        svc.addRepository(uri);
+        RepositoryEvents events = new RepositoryEvents();
+        svc.registerListener(events);
+        writeRepo(uri, "<features name='test' xmlns='http://karaf.apache.org/xmlns/features/v1.0.0'>"
+                + "  <feature name='f1' version='1.0'><bundle>file:bundle1</bundle></feature>"
+                + "  <feature name='f2' version='1.0'><bundle>file:bundle2</bundle></feature>"
+                + "</features>");
+
+        svc.refreshRepository(uri);
+
+        assertEquals(1, events.received.size());
+        RepositoryEvent event = events.received.get(0);
+        assertEquals(RepositoryEvent.EventType.RepositoryRefreshed, event.getType());
+        assertEquals(uri, event.getRepository().getURI());
+        assertEquals(2, event.getRepository().getFeatures().length);
+        assertNotNull(svc.getFeature("f2"));
+    }
+
+    @Test
+    public void testRefreshRepositoryNotAddedEvent() throws Exception {
+        URI repoA = createTempRepo("<features name='test' xmlns='http://karaf.apache.org/xmlns/features/v1.0.0'>"
+                + "  <feature name='f1' version='1.0'><bundle>file:bundle1</bundle></feature>"
+                + "</features>");
+        URI repoB = createTempRepo("<features name='test' xmlns='http://karaf.apache.org/xmlns/features/v1.0.0'>"
+                + "  <feature name='f2' version='1.0'><bundle>file:bundle2</bundle></feature>"
+                + "</features>");
+        FeaturesService svc = createTestFeatureService();
+        svc.addRepository(repoA);
+        RepositoryEvents events = new RepositoryEvents();
+        svc.registerListener(events);
+
+        svc.refreshRepositories(new LinkedHashSet<>(Arrays.asList(repoA, repoB)));
+
+        assertEquals(1, events.received.size());
+        assertEquals(repoA, events.received.get(0).getRepository().getURI());
+        assertNull(svc.getFeature("f2"));
+    }
+
+    @Test
+    public void testRefreshRepositoryReferencedEvent() throws Exception {
+        URI repoB = createTempRepo("<features name='test' xmlns='http://karaf.apache.org/xmlns/features/v1.0.0'>"
+                + "  <feature name='f2' version='1.0'><bundle>file:bundle2</bundle></feature>"
+                + "</features>");
+        URI repoA = createTempRepo("<features name='test' xmlns='http://karaf.apache.org/xmlns/features/v1.0.0'>"
+                + "  <repository>%s</repository>"
+                + "  <feature name='f1' version='1.0'><bundle>file:bundle1</bundle></feature>"
+                + "</features>", repoB);
+        FeaturesService svc = createTestFeatureService();
+        svc.addRepository(repoA);
+        assertNotNull(svc.getFeature("f2"));
+        RepositoryEvents events = new RepositoryEvents();
+        svc.registerListener(events);
+        writeRepo(repoB, "<features name='test' xmlns='http://karaf.apache.org/xmlns/features/v1.0.0'>"
+                + "  <feature name='f2' version='1.0'><bundle>file:bundle2</bundle></feature>"
+                + "  <feature name='f3' version='1.0'><bundle>file:bundle3</bundle></feature>"
+                + "</features>");
+
+        svc.refreshRepository(repoA);
+
+        Map<URI, Repository> refreshed = new HashMap<>();
+        for (RepositoryEvent event : events.received) {
+            assertEquals(RepositoryEvent.EventType.RepositoryRefreshed, event.getType());
+            refreshed.put(event.getRepository().getURI(), event.getRepository());
+        }
+        assertEquals(new HashSet<>(Arrays.asList(repoA, repoB)), refreshed.keySet());
+        assertEquals(2, events.received.size());
+        assertEquals(2, refreshed.get(repoB).getFeatures().length);
+        assertNotNull(svc.getFeature("f3"));
+    }
+
+    @Test
+    public void testRefreshRepositoryNewReferenceEvent() throws Exception {
+        URI repoA = createTempRepo("<features name='test' xmlns='http://karaf.apache.org/xmlns/features/v1.0.0'>"
+                + "  <feature name='f1' version='1.0'><bundle>file:bundle1</bundle></feature>"
+                + "</features>");
+        URI repoC = createTempRepo("<features name='test' xmlns='http://karaf.apache.org/xmlns/features/v1.0.0'>"
+                + "  <feature name='f3' version='1.0'><bundle>file:bundle3</bundle></feature>"
+                + "</features>");
+        FeaturesService svc = createTestFeatureService();
+        svc.addRepository(repoA);
+        assertNull(svc.getFeature("f3"));
+        RepositoryEvents events = new RepositoryEvents();
+        svc.registerListener(events);
+        writeRepo(repoA, "<features name='test' xmlns='http://karaf.apache.org/xmlns/features/v1.0.0'>"
+                + "  <repository>" + repoC + "</repository>"
+                + "  <feature name='f1' version='1.0'><bundle>file:bundle1</bundle></feature>"
+                + "</features>");
+
+        svc.refreshRepository(repoA);
+
+        Set<URI> refreshed = new HashSet<>();
+        for (RepositoryEvent event : events.received) {
+            assertEquals(RepositoryEvent.EventType.RepositoryRefreshed, event.getType());
+            refreshed.add(event.getRepository().getURI());
+        }
+        assertEquals(new HashSet<>(Arrays.asList(repoA, repoC)), refreshed);
+        assertEquals(2, events.received.size());
+        assertNotNull(svc.getFeature("f3"));
+    }
+
     @Test
     public void testGetFeatureWithVersion() throws Exception {
         final FeaturesService featureService = createTestFeatureService();
@@ -482,6 +625,20 @@ public class FeaturesServiceImplTest extends TestBase {
         return impl;
     }
 
+    private URI createTempRepo(String repoContent, Object... variables) throws IOException {
+        File tmp = File.createTempFile("karaf", ".feature");
+        PrintWriter pw = new PrintWriter(new FileWriter(tmp));
+        pw.printf(repoContent, variables);
+        pw.close();
+        return tmp.toURI();
+    }
+
+    private void writeRepo(URI uri, String repoContent) throws IOException {
+        PrintWriter pw = new PrintWriter(new FileWriter(new File(uri)));
+        pw.print(repoContent);
+        pw.close();
+    }
+
     private FeaturesServiceImpl createTestFeatureService() {
         FeaturesServiceConfig cfg = new FeaturesServiceConfig();
         BundleInstallSupport installSupport = EasyMock.niceMock(BundleInstallSupport.class);
@@ -578,6 +735,21 @@ public class FeaturesServiceImplTest extends TestBase {
         assertEquals("No optional imports expected", 0, result.size());
     }
     */
+
+    static class RepositoryEvents implements FeaturesListener {
+        final List<RepositoryEvent> received = new ArrayList<>();
+
+        @Override
+        public void featureEvent(FeatureEvent event) {
+        }
+
+        @Override
+        public void repositoryEvent(RepositoryEvent event) {
+            if (!event.isReplay()) {
+                received.add(event);
+            }
+        }
+    }
 
     static class Storage extends StateStorage {
         @Override

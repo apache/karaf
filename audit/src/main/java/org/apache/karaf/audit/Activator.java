@@ -433,6 +433,7 @@ public class Activator extends BaseActivator implements ManagedService {
                     return TYPE_WEB;
                 case "org/apache/karaf/features/repositories/ADDED":
                 case "org/apache/karaf/features/repositories/REMOVED":
+                case "org/apache/karaf/features/repositories/REFRESHED":
                     return TYPE_REPOSITORIES;
                 case "org/apache/karaf/features/features/INSTALLED":
                 case "org/apache/karaf/features/features/UNINSTALLED":

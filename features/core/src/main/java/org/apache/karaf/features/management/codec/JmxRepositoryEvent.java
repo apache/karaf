@@ -44,6 +44,9 @@ public class JmxRepositoryEvent {
             case RepositoryRemoved:
                 itemValues[1] = FeaturesServiceMBean.REPOSITORY_EVENT_EVENT_TYPE_REMOVED;
                 break;
+            case RepositoryRefreshed:
+                itemValues[1] = FeaturesServiceMBean.REPOSITORY_EVENT_EVENT_TYPE_REFRESHED;
+                break;
             default:
                 throw new IllegalStateException("Unsupported event type: " + event.getType());
             }

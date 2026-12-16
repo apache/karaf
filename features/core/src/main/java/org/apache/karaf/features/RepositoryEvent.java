@@ -23,6 +23,7 @@ public class RepositoryEvent extends EventObject {
     public enum EventType {
         RepositoryAdded,
         RepositoryRemoved,
+        RepositoryRefreshed,
     }
 
     private final EventType type;
