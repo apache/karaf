@@ -253,7 +253,12 @@ public class SimpleFeaturesServiceImpl implements FeaturesService, BootManaged, 
 
     protected void callListeners(RepositoryEvent event) {
         for (FeaturesListener listener : listeners) {
-            listener.repositoryEvent(event);
+            try {
+                listener.repositoryEvent(event);
+            } catch (Exception e) {
+                LOGGER.warn("FeaturesListener {} failed to process {} event for repository {}",
+                        listener, event.getType(), event.getRepository().getURI(), e);
+            }
         }
     }
 
@@ -730,9 +735,12 @@ public class SimpleFeaturesServiceImpl implements FeaturesService, BootManaged, 
 
     @Override
     public void refreshFeatures(EnumSet<Option> options) throws Exception {
+        // the registered repositories, not the cached ones: nothing may have loaded the cache yet
         Set<URI> uris = new LinkedHashSet<>();
-        for (Repository r : this.repositories.listRepositories()) {
-            uris.add(r.getURI());
+        synchronized (lock) {
+            for (String uri : state.repositories) {
+                uris.add(URI.create(uri));
+            }
         }
         this.featuresProcessor = new FeaturesProcessorImpl(cfg);
         this.repositories = new RepositoryCacheImpl(featuresProcessor, this::openMavenUri);
