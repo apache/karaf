@@ -30,12 +30,8 @@ import org.apache.karaf.jaas.boot.principal.RolePrincipal;
 import org.apache.karaf.jaas.boot.principal.UserPrincipal;
 import org.apache.karaf.jaas.modules.BackingEngine;
 import org.apache.karaf.jaas.modules.encryption.EncryptionSupport;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 public class PropertiesBackingEngine implements BackingEngine {
-
-    private static final transient Logger LOGGER = LoggerFactory.getLogger(PropertiesBackingEngine.class);
 
     // shared by all engines and AutoEncryptionSupport, as they may write the same users file
     static final Object LOCK = new Object();
@@ -93,11 +89,7 @@ public class PropertiesBackingEngine implements BackingEngine {
             users.put(username, encPassword);
         }
 
-        try {
-            users.save();
-        } catch (Exception ex) {
-            LOGGER.error("Cannot update users file,", ex);
-        }
+        saveUsers();
     }
 
     @Override
@@ -111,11 +103,7 @@ public class PropertiesBackingEngine implements BackingEngine {
 
             users.remove(username);
 
-            try {
-                users.save();
-            } catch (Exception ex) {
-                LOGGER.error("Cannot remove users file,", ex);
-            }
+            saveUsers();
         }
     }
 
@@ -195,11 +183,7 @@ public class PropertiesBackingEngine implements BackingEngine {
                 String newUserInfos = userInfos + "," + role;
                 users.put(username, newUserInfos);
             }
-            try {
-                users.save();
-            } catch (Exception ex) {
-                LOGGER.error("Cannot update users file,", ex);
-            }
+            saveUsers();
         }
     }
 
@@ -228,11 +212,7 @@ public class PropertiesBackingEngine implements BackingEngine {
                 users.put(username, newUserInfo);
             }
 
-            try {
-                users.save();
-            } catch (Exception ex) {
-                LOGGER.error("Cannot update users file,", ex);
-            }
+            saveUsers();
         }
     }
 
@@ -319,6 +299,14 @@ public class PropertiesBackingEngine implements BackingEngine {
             } else {
                 throw new IllegalArgumentException("Group: " + group + " already exist");
             }
+        }
+    }
+
+    private void saveUsers() {
+        try {
+            users.save();
+        } catch (IOException ex) {
+            throw new UncheckedIOException("Cannot save users file", ex);
         }
     }
 

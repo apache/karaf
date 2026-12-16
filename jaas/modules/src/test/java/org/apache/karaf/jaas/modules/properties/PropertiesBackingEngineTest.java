@@ -25,6 +25,7 @@ import static org.junit.Assert.fail;
 
 import java.io.File;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
@@ -40,6 +41,7 @@ import org.apache.karaf.jaas.boot.principal.UserPrincipal;
 import org.apache.karaf.jaas.modules.encryption.EncryptionSupport;
 import org.junit.After;
 import org.junit.Assert;
+import org.junit.Assume;
 import org.junit.Before;
 import org.junit.Test;
 
@@ -159,6 +161,29 @@ public class PropertiesBackingEngineTest {
         for (int i = 0; i < operationCount; i++) {
             assertEquals("password,role" + i, users.get("user" + i));
         }
+    }
+
+    @Test
+    public void testSaveFailureIsReported() throws IOException {
+        PropertiesBackingEngine engine = newFileBackedEngine();
+        engine.addUser("user", "password");
+
+        Assume.assumeTrue("Cannot make the users file read-only", f.setWritable(false));
+        try {
+            Assume.assumeFalse("The users file is still writable", f.canWrite());
+            try {
+                engine.addGroup("user", "group");
+                fail("A failed save of the users file must be reported");
+            } catch (UncheckedIOException expected) {
+                // the group entry was not saved, so the user was not given the group either
+            }
+        } finally {
+            f.setWritable(true);
+        }
+
+        Properties users = new Properties(f);
+        assertEquals("password", users.get("user"));
+        assertNull(users.get(PropertiesBackingEngine.GROUP_PREFIX + "group"));
     }
 
     private PropertiesBackingEngine newFileBackedEngine() throws IOException {
