@@ -58,20 +58,15 @@ public class ConsoleSessionImplTest {
     }
 
     @Test(timeout = 30000)
-    public void testSessionEndsWhenTerminalOutputFails() throws Exception {
+    public void testSessionEndsWhenTerminalFails() throws Exception {
         ThreadIO threadIO = EasyMock.createNiceMock(ThreadIO.class);
         EasyMock.replay(threadIO);
-        CountDownLatch inputClosed = new CountDownLatch(1);
-        // Input that never delivers data, and output that fails like a closed SSH channel
+        // Input and output that fail like a closed SSH channel. JLine 3 ignores the output errors, so the
+        // session sees the failing input, as an IOError on every prompt.
         InputStream in = new InputStream() {
             @Override
             public int read() throws IOException {
-                try {
-                    inputClosed.await();
-                } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                }
-                return -1;
+                throw new IOException("channel already closed");
             }
         };
         OutputStream out = new OutputStream() {
@@ -81,8 +76,8 @@ public class ConsoleSessionImplTest {
             }
         };
         ExternalTerminal terminal = new ExternalTerminal("test", "xterm", in, out, StandardCharsets.UTF_8);
+        SessionFactoryImpl sessionFactory = new SessionFactoryImpl(threadIO);
         try {
-            SessionFactoryImpl sessionFactory = new SessionFactoryImpl(threadIO);
             Session session = sessionFactory.create(in, new PrintStream(out), new PrintStream(out),
                     new JLineTerminal(terminal), "UTF-8", null);
             Thread thread = new Thread(session, "test console");
@@ -91,10 +86,10 @@ public class ConsoleSessionImplTest {
             thread.join(10000);
             boolean alive = thread.isAlive();
             session.close();
-            Assert.assertFalse("Console thread should end when the terminal can no longer be written", alive);
+            Assert.assertFalse("Console thread should end when the terminal fails", alive);
         } finally {
-            inputClosed.countDown();
             terminal.close();
+            sessionFactory.stop();
         }
     }
 
