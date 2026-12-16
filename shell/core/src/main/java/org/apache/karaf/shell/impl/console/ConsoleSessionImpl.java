@@ -19,6 +19,7 @@
 package org.apache.karaf.shell.impl.console;
 
 import java.io.File;
+import java.io.IOError;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.PrintStream;
@@ -403,6 +404,11 @@ public class ConsoleSessionImpl implements Session {
             threadIO.setStreams(session.getKeyboard(), out, err);
             thread = Thread.currentThread();
             running = true;
+            if (closed.get()) {
+                // close() ran before this thread started (e.g. the SSH channel went away right after start)
+                running = false;
+                return;
+            }
             welcomeBanner();
 
             AtomicBoolean reading = new AtomicBoolean();
@@ -502,9 +508,20 @@ public class ConsoleSessionImpl implements Session {
             // Re-prompt instead of exiting the shell.
             LOGGER.debug("Completion on empty line triggered known JLine edge case", e);
             command = "";
+        } catch (IOError e) {
+            // JLine reports a failing terminal (e.g. a closed SSH channel) as IOError. Prompting again would
+            // fail the same way and loop forever, so end the session.
+            LOGGER.debug("Terminal failed, closing the session", e);
+            command = null;
         } catch (Throwable t) {
-            ShellUtil.logException(this, t);
-            command = "";
+            if (!running) {
+                // close() was called from another thread (e.g. the SSH channel went away) and closed the terminal
+                LOGGER.debug("Console session closed while reading a command", t);
+                command = null;
+            } else {
+                ShellUtil.logException(this, t);
+                command = "";
+            }
         } finally {
             reading.set(false);
         }
