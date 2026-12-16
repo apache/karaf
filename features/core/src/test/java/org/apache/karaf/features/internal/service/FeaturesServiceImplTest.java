@@ -105,8 +105,8 @@ public class FeaturesServiceImplTest extends AbstractFeaturesServiceTest {
     }
 
     @Override
-    protected FeaturesService createServiceForRepoTests() throws Exception {
-        return createTestFeatureService();
+    protected FeaturesService createServiceForRepoTests(StateStorage storage) throws Exception {
+        return createTestFeatureService(storage);
     }
 
     @Test
@@ -479,12 +479,16 @@ public class FeaturesServiceImplTest extends AbstractFeaturesServiceTest {
     }
 
     private FeaturesServiceImpl createTestFeatureService() {
+        return createTestFeatureService(new Storage());
+    }
+
+    private FeaturesServiceImpl createTestFeatureService(StateStorage storage) {
         FeaturesServiceConfig cfg = new FeaturesServiceConfig();
         BundleInstallSupport installSupport = EasyMock.niceMock(BundleInstallSupport.class);
         FrameworkInfo dummyInfo = new FrameworkInfo();
         expect(installSupport.getInfo()).andReturn(dummyInfo).atLeastOnce();
         EasyMock.replay(installSupport);
-        return new FeaturesServiceImpl(new Storage(), null, null, this.resolver,
+        return new FeaturesServiceImpl(storage, null, null, this.resolver,
                                        installSupport, null, cfg);
     }
 

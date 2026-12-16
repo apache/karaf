@@ -16,6 +16,8 @@
  */
 package org.apache.karaf.features.internal.service;
 
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileWriter;
 import java.io.IOException;
@@ -25,6 +27,7 @@ import java.io.PrintWriter;
 import java.net.URI;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
@@ -61,7 +64,14 @@ public abstract class AbstractFeaturesServiceTest extends TestBase {
     /**
      * Create a FeaturesService that can load repositories from URIs.
      */
-    protected abstract FeaturesService createServiceForRepoTests() throws Exception;
+    protected FeaturesService createServiceForRepoTests() throws Exception {
+        return createServiceForRepoTests(new Storage());
+    }
+
+    /**
+     * Create a FeaturesService that can load repositories from URIs and keeps its state in the given storage.
+     */
+    protected abstract FeaturesService createServiceForRepoTests(StateStorage storage) throws Exception;
 
     protected URI createTempRepo(String repoContent, Object... variables) throws IOException {
         File tmp = File.createTempFile("karaf", ".feature");
@@ -311,6 +321,58 @@ public abstract class AbstractFeaturesServiceTest extends TestBase {
         assertNotNull(svc.getFeature("f3"));
     }
 
+    @Test
+    public void testRefreshRepositoryListenerFailure() throws Exception {
+        URI uri = createTempRepo("<features name='test' xmlns='http://karaf.apache.org/xmlns/features/v1.0.0'>"
+                + "  <feature name='f1' version='1.0'><bundle>file:bundle1</bundle></feature>"
+                + "</features>");
+        FeaturesService svc = createServiceForRepoTests();
+        svc.addRepository(uri);
+        svc.registerListener(new RepositoryEvents() {
+            @Override
+            public void repositoryEvent(RepositoryEvent event) {
+                if (!event.isReplay()) {
+                    throw new IllegalStateException("Unknown repository event type: " + event.getType());
+                }
+            }
+        });
+        RepositoryEvents events = new RepositoryEvents();
+        svc.registerListener(events);
+
+        svc.refreshRepository(uri);
+
+        assertEquals(1, events.received.size());
+        assertEquals(RepositoryEvent.EventType.RepositoryRefreshed, events.received.get(0).getType());
+        assertEquals(uri, events.received.get(0).getRepository().getURI());
+    }
+
+    @Test
+    public void testRefreshFeaturesEventsAfterRestart() throws Exception {
+        URI repoB = createTempRepo("<features name='test' xmlns='http://karaf.apache.org/xmlns/features/v1.0.0'>"
+                + "  <feature name='f2' version='1.0'><bundle>file:bundle2</bundle></feature>"
+                + "</features>");
+        URI repoA = createTempRepo("<features name='test' xmlns='http://karaf.apache.org/xmlns/features/v1.0.0'>"
+                + "  <repository>%s</repository>"
+                + "  <feature name='f1' version='1.0'><bundle>file:bundle1</bundle></feature>"
+                + "</features>", repoB);
+        MemoryStorage storage = new MemoryStorage();
+        createServiceForRepoTests(storage).addRepository(repoA);
+        // a new service on the saved state, as after a restart: nothing has loaded its repositories yet
+        FeaturesService svc = createServiceForRepoTests(storage);
+        RepositoryEvents events = new RepositoryEvents();
+        svc.registerListener(events);
+
+        svc.refreshFeatures(EnumSet.noneOf(FeaturesService.Option.class));
+
+        Set<URI> refreshed = new HashSet<>();
+        for (RepositoryEvent event : events.received) {
+            assertEquals(RepositoryEvent.EventType.RepositoryRefreshed, event.getType());
+            refreshed.add(event.getRepository().getURI());
+        }
+        assertEquals(new HashSet<>(Arrays.asList(repoA, repoB)), refreshed);
+        assertEquals(2, events.received.size());
+    }
+
     //
     // Shared helpers
     //
@@ -327,6 +389,28 @@ public abstract class AbstractFeaturesServiceTest extends TestBase {
             if (!event.isReplay()) {
                 received.add(event);
             }
+        }
+    }
+
+    /**
+     * Keeps the saved state in memory, so that another service can load it.
+     */
+    static class MemoryStorage extends StateStorage {
+        private byte[] saved;
+
+        @Override
+        protected InputStream getInputStream() {
+            return saved != null ? new ByteArrayInputStream(saved) : null;
+        }
+
+        @Override
+        protected OutputStream getOutputStream() {
+            return new ByteArrayOutputStream() {
+                @Override
+                public void close() {
+                    saved = toByteArray();
+                }
+            };
         }
     }
 

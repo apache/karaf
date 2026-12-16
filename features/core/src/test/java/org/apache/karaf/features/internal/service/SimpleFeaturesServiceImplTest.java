@@ -23,9 +23,11 @@ import java.util.Map;
 
 import org.apache.karaf.features.Feature;
 import org.apache.karaf.features.FeaturesService;
+import org.apache.karaf.features.internal.service.BundleInstallSupport.FrameworkInfo;
 import org.easymock.EasyMock;
 import org.junit.Test;
 
+import static org.easymock.EasyMock.expect;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
@@ -50,11 +52,12 @@ public class SimpleFeaturesServiceImplTest extends AbstractFeaturesServiceTest {
     }
 
     @Override
-    protected FeaturesService createServiceForRepoTests() throws Exception {
+    protected FeaturesService createServiceForRepoTests(StateStorage storage) throws Exception {
         FeaturesServiceConfig cfg = new FeaturesServiceConfig();
         BundleInstallSupport installSupport = EasyMock.niceMock(BundleInstallSupport.class);
+        expect(installSupport.getInfo()).andReturn(new FrameworkInfo()).anyTimes();
         EasyMock.replay(installSupport);
-        return new SimpleFeaturesServiceImpl(new Storage(), null, null, installSupport, cfg);
+        return new SimpleFeaturesServiceImpl(storage, null, null, installSupport, cfg);
     }
 
     @Test
