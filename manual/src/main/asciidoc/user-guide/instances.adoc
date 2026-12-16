@@ -170,6 +170,9 @@ karaf@root()> instance:start test
 
 where test is the instance name.
 
+On Unix (Linux, macOS), the instance inherits the environment of the root instance, including the environment variables that override configuration properties.
+See <<_environment_variables_system_properties,Environment Variables & System Properties>>.
+
 ===== Listing instances
 
 To list the instances and their current status, you can use the `instance:list` command:
