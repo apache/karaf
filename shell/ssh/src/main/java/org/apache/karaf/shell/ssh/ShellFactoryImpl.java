@@ -127,6 +127,12 @@ public class ShellFactoryImpl implements ShellFactory {
 
         @Override
         public void destroy(ChannelSession channelSession) {
+            // The channel is gone (client disconnected, idle timeout), so end the console session as well. Otherwise
+            // its thread keeps waiting for the running command, or keeps prompting on the closed channel.
+            Session s = shell;
+            if (s != null) {
+                s.close();
+            }
             destroy();
         }
     }
