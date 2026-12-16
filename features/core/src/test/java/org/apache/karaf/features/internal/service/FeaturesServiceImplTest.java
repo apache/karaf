@@ -28,7 +28,6 @@ import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Hashtable;
-import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
 
@@ -158,26 +157,6 @@ public class FeaturesServiceImplTest extends AbstractFeaturesServiceTest {
         assertNotInstalled(featureService, b1Feature);
     }
     
-    @Test
-    public void testRefreshRepositoryNotAddedEvent() throws Exception {
-        URI repoA = createTempRepo("<features name='test' xmlns='http://karaf.apache.org/xmlns/features/v1.0.0'>"
-                + "  <feature name='f1' version='1.0'><bundle>file:bundle1</bundle></feature>"
-                + "</features>");
-        URI repoB = createTempRepo("<features name='test' xmlns='http://karaf.apache.org/xmlns/features/v1.0.0'>"
-                + "  <feature name='f2' version='1.0'><bundle>file:bundle2</bundle></feature>"
-                + "</features>");
-        FeaturesService featureService = createTestFeatureService();
-        featureService.addRepository(repoA);
-        RepositoryEvents events = new RepositoryEvents();
-        featureService.registerListener(events);
-
-        featureService.refreshRepositories(new LinkedHashSet<>(Arrays.asList(repoA, repoB)));
-
-        assertEquals(1, events.received.size());
-        assertEquals(repoA, events.received.get(0).getRepository().getURI());
-        assertNull(featureService.getFeature("f2"));
-    }
-
     @Test
     public void testRefreshFeaturesEvents() throws Exception {
         URI repoB = createTempRepo("<features name='test' xmlns='http://karaf.apache.org/xmlns/features/v1.0.0'>"
