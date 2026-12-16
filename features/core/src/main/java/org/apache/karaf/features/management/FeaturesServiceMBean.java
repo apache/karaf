@@ -102,6 +102,8 @@ public interface FeaturesServiceMBean {
 
     String REPOSITORY_EVENT_EVENT_TYPE_REMOVED = "Removed";
 
+    String REPOSITORY_EVENT_EVENT_TYPE_REFRESHED = "Refreshed";
+
     /**
      * The item names in the CompositeData representing a feature
      */

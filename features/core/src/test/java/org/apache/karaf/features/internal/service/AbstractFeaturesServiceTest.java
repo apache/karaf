@@ -23,11 +23,16 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.io.PrintWriter;
 import java.net.URI;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 
 import org.apache.karaf.features.BundleInfo;
 import org.apache.karaf.features.Feature;
+import org.apache.karaf.features.FeatureEvent;
+import org.apache.karaf.features.FeaturesListener;
 import org.apache.karaf.features.FeaturesService;
+import org.apache.karaf.features.RepositoryEvent;
 import org.apache.karaf.features.TestBase;
 import org.junit.Test;
 
@@ -57,6 +62,12 @@ public abstract class AbstractFeaturesServiceTest extends TestBase {
         pw.printf(repoContent, variables);
         pw.close();
         return tmp.toURI();
+    }
+
+    protected void writeRepo(URI uri, String repoContent) throws IOException {
+        PrintWriter pw = new PrintWriter(new FileWriter(new File(uri)));
+        pw.print(repoContent);
+        pw.close();
     }
 
     //
@@ -187,9 +198,48 @@ public abstract class AbstractFeaturesServiceTest extends TestBase {
         assertEquals(2, bundles.size());
     }
 
+    @Test
+    public void testRefreshRepositoryEvent() throws Exception {
+        URI uri = createTempRepo("<features name='test' xmlns='http://karaf.apache.org/xmlns/features/v1.0.0'>"
+                + "  <feature name='f1' version='1.0'><bundle>file:bundle1</bundle></feature>"
+                + "</features>");
+        FeaturesService svc = createServiceForRepoTests();
+        svc.addRepository(uri);
+        RepositoryEvents events = new RepositoryEvents();
+        svc.registerListener(events);
+        writeRepo(uri, "<features name='test' xmlns='http://karaf.apache.org/xmlns/features/v1.0.0'>"
+                + "  <feature name='f1' version='1.0'><bundle>file:bundle1</bundle></feature>"
+                + "  <feature name='f2' version='1.0'><bundle>file:bundle2</bundle></feature>"
+                + "</features>");
+
+        svc.refreshRepository(uri);
+
+        assertEquals(1, events.received.size());
+        RepositoryEvent event = events.received.get(0);
+        assertEquals(RepositoryEvent.EventType.RepositoryRefreshed, event.getType());
+        assertEquals(uri, event.getRepository().getURI());
+        assertEquals(2, event.getRepository().getFeatures().length);
+        assertNotNull(svc.getFeature("f2"));
+    }
+
     //
     // Shared helpers
     //
+
+    static class RepositoryEvents implements FeaturesListener {
+        final List<RepositoryEvent> received = new ArrayList<>();
+
+        @Override
+        public void featureEvent(FeatureEvent event) {
+        }
+
+        @Override
+        public void repositoryEvent(RepositoryEvent event) {
+            if (!event.isReplay()) {
+                received.add(event);
+            }
+        }
+    }
 
     static class Storage extends StateStorage {
         @Override

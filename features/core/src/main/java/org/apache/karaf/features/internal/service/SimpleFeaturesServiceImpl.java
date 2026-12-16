@@ -391,12 +391,18 @@ public class SimpleFeaturesServiceImpl implements FeaturesService, BootManaged, 
 
     @Override
     public void refreshRepositories(Set<URI> uris) throws Exception {
+        List<Repository> refreshed = new ArrayList<>();
         synchronized (lock) {
             for (URI uri : uris) {
                 repositories.removeRepository(uri);
-                repositories.addRepository(repositories.create(uri, true));
+                Repository repository = repositories.create(uri, true);
+                repositories.addRepository(repository);
+                refreshed.add(repository);
             }
             featureCache = null;
+        }
+        for (Repository repository : refreshed) {
+            callListeners(new RepositoryEvent(repository, RepositoryEvent.EventType.RepositoryRefreshed, false));
         }
     }
 
@@ -722,9 +728,9 @@ public class SimpleFeaturesServiceImpl implements FeaturesService, BootManaged, 
         for (Repository r : this.repositories.listRepositories()) {
             uris.add(r.getURI());
         }
-        this.refreshRepositories(uris);
         this.featuresProcessor = new FeaturesProcessorImpl(cfg);
         this.repositories = new RepositoryCacheImpl(featuresProcessor, this::openMavenUri);
+        this.refreshRepositories(uris);
 
         State state = copyState();
         doProvisionInThread(state.requirements, state, options);

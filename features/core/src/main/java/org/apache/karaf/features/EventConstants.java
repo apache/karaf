@@ -36,6 +36,7 @@ public final class EventConstants {
     public static final String TOPIC_FEATURES_UNINSTALLED = TOPIC_EVENTS + "/features/UNINSTALLED";
     public static final String TOPIC_REPOSITORY_ADDED = TOPIC_EVENTS + "/repositories/ADDED";
     public static final String TOPIC_REPOSITORY_REMOVED = TOPIC_EVENTS + "/repositories/REMOVED";
+    public static final String TOPIC_REPOSITORY_REFRESHED = TOPIC_EVENTS + "/repositories/REFRESHED";
 
     private EventConstants() {
         // non-instantiable class

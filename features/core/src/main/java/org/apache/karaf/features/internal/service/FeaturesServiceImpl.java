@@ -503,6 +503,14 @@ public class FeaturesServiceImpl implements FeaturesService, BootManaged, Deploy
             }
             featureCache = null;
         }
+        getFeatureCache();
+        Repository[] refreshed;
+        synchronized (lock) {
+            refreshed = repositories.listMatchingRepositories(uris.stream().map(URI::toString).collect(toSet()));
+        }
+        for (Repository repository : refreshed) {
+            callListeners(new RepositoryEvent(repository, RepositoryEvent.EventType.RepositoryRefreshed, false));
+        }
     }
 
     @Override
@@ -1273,9 +1281,9 @@ public class FeaturesServiceImpl implements FeaturesService, BootManaged, Deploy
         for (Repository r : this.repositories.listRepositories()) {
             uris.add(r.getURI());
         }
-        this.refreshRepositories(uris);
         this.featuresProcessor = new FeaturesProcessorImpl(cfg);
         this.repositories = new RepositoryCacheImpl(featuresProcessor, this::openMavenUri);
+        this.refreshRepositories(uris);
 
         State state = copyState();
         doProvisionInThread(state.requirements, emptyMap(), state, getFeaturesById(), options);
