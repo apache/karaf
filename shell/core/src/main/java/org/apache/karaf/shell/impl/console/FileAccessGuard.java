@@ -109,6 +109,38 @@ final class FileAccessGuard {
                 "  -l --list                return List<String>",
                 "  -? --help                show help"};
 
+        // Same as Commands.history() in JLine, which Builtin.history() calls, so that the arguments are parsed the
+        // same way
+        private static final String[] HISTORY_USAGE = {
+                "history -  list history of commands",
+                "Usage: history [-dnrfEie] [-m match] [first] [last]",
+                "       history -ARWI [filename]",
+                "       history -s [old=new] [command]",
+                "       history --clear",
+                "       history --save",
+                "  -? --help                       Displays command help",
+                "     --clear                      Clear history",
+                "     --save                       Save history",
+                "  -m match                        If option -m is present the first argument is taken as a pattern",
+                "                                  and only the history events matching the pattern will be shown",
+                "  -d                              Print timestamps for each event",
+                "  -f                              Print full time date stamps in the US format",
+                "  -E                              Print full time date stamps in the European format",
+                "  -i                              Print full time date stamps in ISO8601 format",
+                "  -n                              Suppresses command numbers",
+                "  -r                              Reverses the order of the commands",
+                "  -A                              Appends the history out to the given file",
+                "  -R                              Reads the history from the given file",
+                "  -W                              Writes the history out to the given file",
+                "  -I                              If added to -R, only the events that are not contained within the internal list are added",
+                "                                  If added to -W or -A, only the events that are new since the last incremental operation",
+                "                                  to the file are added",
+                "  [first] [last]                  These optional arguments may be specified as a number or as a string. A negative number",
+                "                                  is used as an offset to the current history event number. A string specifies the most",
+                "                                  recent event beginning with the given string.",
+                "  -e                              Uses the nano editor to edit the commands before executing",
+                "  -s                              Re-executes the command without invoking an editor"};
+
         private final Check check;
 
         GuardedBuiltin(Check check) {
@@ -122,6 +154,20 @@ final class FileAccessGuard {
                 check.check(session, "tac", location(session, "tac", arg));
             }
             return super.tac(session, argv);
+        }
+
+        // history -A, -R and -W append the history to FILE, read it from FILE and write it to FILE. Gogo's
+        // Builtin.history() doesn't give JLine the current directory, so for now they fail on any FILE, but a later
+        // Gogo that gives it would open FILE.
+        @Override
+        public void history(CommandSession session, String[] argv) throws Exception {
+            Options opt = Options.compile(HISTORY_USAGE).parse(argv);
+            if (opt.isSet("A") || opt.isSet("R") || opt.isSet("W")) {
+                for (String arg : opt.args()) {
+                    check.check(session, "history", location(session, "history", arg));
+                }
+            }
+            super.history(session, argv);
         }
     }
 
