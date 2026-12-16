@@ -42,6 +42,8 @@ You can override any configuration property using this mechanism.
 ====
 Please note that making this functionality requires OSGi configuration object to exist and have properties defined.
 It is not possible to override non-existing properties or create new entries in configuration based on environment variable.
+
+The features service is an exception: it reads `etc/org.apache.karaf.features.cfg` itself, so an environment variable or a system property can also set a property this file doesn't define.
 ====
 
 [NOTE]
@@ -60,6 +62,23 @@ export ORG_APACHE_KARAF_FEATURES_FEATURESREPOSITORIES='${featuresRepositories},m
 
 It means that Karaf will take value of `featuresRepositories` property contained in the `etc/org.apache.karaf.features.cfg` configuration file and add
 `mvn:org.apache.karaf.decanter/apache-karaf-decanter/2.5.0/xml/features`.
+
+[NOTE]
+====
+On Unix (Linux, macOS), child instances started with `instance:start` (see <<_instances,Instances>>) inherit the environment of the root instance.
+An environment variable set for the root instance overrides the configuration of these child instances too, even when a child instance defines another value in its own `etc` folder.
+For instance, with `ORG_APACHE_KARAF_FEATURES_FEATURESBOOT` set for the root instance, `instance:create -f webconsole test` followed by `instance:start test` boots `test` with the features of the environment variable, without `webconsole`.
+
+On Windows, `instance:start` creates the child instance process through WMI, so it doesn't inherit the environment of the root instance.
+
+To override a configuration of the root instance only, use a system property in `EXTRA_JAVA_OPTS` rather than an environment variable:
+
+----
+export EXTRA_JAVA_OPTS='-Dorg.apache.karaf.features.featuresRepositories=${featuresRepositories},mvn:org.apache.karaf.decanter/apache-karaf-decanter/2.5.0/xml/features'
+----
+
+Child instances are started without `EXTRA_JAVA_OPTS`, but with the options of `KARAF_OPTS`.
+====
 
 ==== Files
 
