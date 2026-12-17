@@ -163,7 +163,7 @@ public class TestBundle extends ResourceImpl implements BundleRevision, Bundle, 
 
     @Override
     public long getLastModified() {
-        throw new UnsupportedOperationException();
+        return 0L;
     }
 
     @Override

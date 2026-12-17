@@ -1,0 +1,6 @@
+Manifest-Version: 1
+Bundle-ManifestVersion: 2
+Bundle-SymbolicName: p
+Bundle-Version: 1.0.0
+Provide-Capability: osgi.service;objectClass:List<String>="org.example.Provider"
+Require-Capability: osgi.service;filter:="(objectClass=org.example.Provider)";effective:=active
