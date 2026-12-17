@@ -28,6 +28,7 @@ import java.util.List;
 
 import org.apache.karaf.features.spi.MavenResolver;
 import org.eclipse.aether.DefaultRepositorySystemSession;
+import org.eclipse.aether.artifact.Artifact;
 import org.eclipse.aether.repository.LocalArtifactRequest;
 import org.eclipse.aether.repository.LocalArtifactResult;
 import org.eclipse.aether.repository.LocalRepository;
@@ -191,6 +192,13 @@ public class ReactorMavenResolverTest {
                     if (method.getName().equals("getRepository")) {
                         return new LocalRepository(tmp.getRoot(), contentType);
                     }
+                    // a split layout: installed artifacts under installed/, cached ones under cached/
+                    if (method.getName().equals("getPathForLocalArtifact")) {
+                        return "installed/" + fileName((Artifact) args[0]);
+                    }
+                    if (method.getName().equals("getPathForRemoteArtifact")) {
+                        return "cached/" + fileName((Artifact) args[0]);
+                    }
                     if (method.getName().equals("find") && args[1] instanceof LocalArtifactRequest) {
                         LocalArtifactRequest request = (LocalArtifactRequest) args[1];
                         requests.add(request);
@@ -199,6 +207,10 @@ public class ReactorMavenResolverTest {
                     }
                     throw new UnsupportedOperationException(method.toString());
                 });
+    }
+
+    private static String fileName(Artifact artifact) {
+        return artifact.getArtifactId() + "-" + artifact.getVersion() + "." + artifact.getExtension();
     }
 
     private static WorkspaceReader reactor(File file) {

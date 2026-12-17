@@ -88,6 +88,18 @@ public class ReactorMavenResolverLocalRepositoryTest {
         assertEquals(installed, resolver(session).resolve("mvn:org.example/foo/1.0-SNAPSHOT"));
     }
 
+    /**
+     * The split layout is also found when the project has no remote repositories.
+     */
+    @Test
+    public void testSplitRepositoryWithoutRemoteRepositories() throws Exception {
+        DefaultRepositorySystemSession session = session("aether.lrm.enhanced.");
+        File installed = install(session);
+
+        ReactorMavenResolver resolver = new ReactorMavenResolver(null, session, Collections.emptyList(), fallback);
+        assertEquals(installed, resolver.resolve("mvn:org.example/foo/1.0-SNAPSHOT"));
+    }
+
     @Test
     public void testSplitRepositoryWithPrefixes() throws Exception {
         DefaultRepositorySystemSession session = session("aether.lrm.enhanced.",
@@ -138,24 +150,55 @@ public class ReactorMavenResolverLocalRepositoryTest {
      * A SNAPSHOT that Maven downloaded is only taken from the split repository when Maven runs offline.
      */
     @Test
-    public void testCachedSnapshotInSplitRepository() throws Exception {
+    public void testDownloadedSnapshotInSplitRepository() throws Exception {
         DefaultRepositorySystemSession session = session("aether.lrm.enhanced.");
-        LocalRepositoryManager lrm = session.getLocalRepositoryManager();
-        Artifact artifact = new DefaultArtifact("org.example", "baz", "jar", "1.0-SNAPSHOT");
-        Path path = lrm.getAbsolutePathForRemoteArtifact(artifact, CENTRAL, "");
-        write(path);
-        lrm.add(session, new LocalArtifactRegistration(artifact, CENTRAL, Collections.singleton("")));
+        File copy = download(session);
+
+        assertTrue(copy.getPath(), copy.getPath().replace('\\', '/').contains("/cached/"));
+        assertDownloadedSnapshot(session, copy);
+    }
+
+    /**
+     * A SNAPSHOT that Maven downloaded is only taken from the default repository when Maven runs offline.
+     */
+    @Test
+    public void testDownloadedSnapshotInDefaultRepository() throws Exception {
+        DefaultRepositorySystemSession session = session();
+        assertDownloadedSnapshot(session, download(session));
+    }
+
+    /**
+     * When online, an installed SNAPSHOT is left to the fallback resolver, which reads the default layout itself and
+     * applies its update policy.
+     */
+    @Test
+    public void testInstalledSnapshotInDefaultRepository() throws Exception {
+        DefaultRepositorySystemSession session = session();
+        File installed = install(session);
 
         try {
-            resolver(session).resolve("mvn:org.example/baz/1.0-SNAPSHOT");
-            fail("A cached SNAPSHOT should be left to the fallback resolver when online");
+            resolver(session).resolve("mvn:org.example/foo/1.0-SNAPSHOT");
+            fail("An installed SNAPSHOT in the default layout should be left to the fallback resolver when online");
         } catch (IOException expected) {
             // expected
         }
         assertEquals(1, fallback.calls);
 
         session.setOffline(true);
-        assertEquals(path.toFile(), resolver(session).resolve("mvn:org.example/baz/1.0-SNAPSHOT"));
+        assertEquals(installed, resolver(session).resolve("mvn:org.example/foo/1.0-SNAPSHOT"));
+    }
+
+    private void assertDownloadedSnapshot(DefaultRepositorySystemSession session, File copy) throws IOException {
+        try {
+            resolver(session).resolve("mvn:org.example/baz/1.0-SNAPSHOT");
+            fail("A downloaded SNAPSHOT should be left to the fallback resolver when online");
+        } catch (IOException expected) {
+            // expected
+        }
+        assertEquals(1, fallback.calls);
+
+        session.setOffline(true);
+        assertEquals(copy, resolver(session).resolve("mvn:org.example/baz/1.0-SNAPSHOT"));
     }
 
     /**
@@ -189,6 +232,18 @@ public class ReactorMavenResolverLocalRepositoryTest {
         for (int i = 0; i < properties.length; i += 2) {
             session.setConfigProperty(prefix + properties[i], properties[i + 1]);
         }
+        return withLocalRepository(session);
+    }
+
+    /**
+     * Returns a session with the default (not split) layout of the enhanced local repository.
+     */
+    private DefaultRepositorySystemSession session() throws Exception {
+        return withLocalRepository(new DefaultRepositorySystemSession(h -> false));
+    }
+
+    private DefaultRepositorySystemSession withLocalRepository(DefaultRepositorySystemSession session)
+            throws Exception {
         EnhancedLocalRepositoryManagerFactory factory = new EnhancedLocalRepositoryManagerFactory(
                 new DefaultLocalPathComposer(), new LegacyTrackingFileManager(),
                 new DefaultLocalPathPrefixComposerFactory(new DefaultRepositoryKeyFunctionFactory()),
@@ -207,6 +262,26 @@ public class ReactorMavenResolverLocalRepositoryTest {
         write(path);
         lrm.add(session, new LocalArtifactRegistration(artifact));
         return path.toFile();
+    }
+
+    /**
+     * Downloads org.example:baz:1.0-SNAPSHOT the way Maven Resolver does: it registers the timestamped file, then
+     * copies it to the base version (snapshot normalization), which is not registered.
+     *
+     * @return the copy with the base version
+     */
+    private File download(DefaultRepositorySystemSession session) throws IOException {
+        LocalRepositoryManager lrm = session.getLocalRepositoryManager();
+        Artifact timestamped = new DefaultArtifact("org.example", "baz", "jar", "1.0-20240101.120000-1");
+        Path path = lrm.getAbsolutePathForRemoteArtifact(timestamped, CENTRAL, "");
+        write(path);
+        lrm.add(session, new LocalArtifactRegistration(timestamped, CENTRAL, Collections.singleton("")));
+
+        Artifact artifact = new DefaultArtifact("org.example", "baz", "jar", "1.0-SNAPSHOT");
+        Path copy = lrm.getAbsolutePathForRemoteArtifact(artifact, CENTRAL, "");
+        assertEquals(path.getParent(), copy.getParent());
+        write(copy);
+        return copy.toFile();
     }
 
     private static void write(Path path) throws IOException {

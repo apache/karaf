@@ -43,12 +43,14 @@ import org.eclipse.aether.repository.WorkspaceReader;
  * from. It applies to every layout of that repository, not only to the split one. The following artifacts are taken
  * from there:
  * <ul>
- *     <li>artifacts installed by a local build, like the reactor does for the modules of the current build;</li>
- *     <li>release artifacts cached from one of the project repositories;</li>
- *     <li>SNAPSHOT artifacts cached from one of the project repositories, when Maven runs offline.</li>
+ *     <li>release artifacts installed by a local build, or cached from one of the project repositories;</li>
+ *     <li>SNAPSHOT artifacts installed in the installed area of a split local repository, which the fallback resolver
+ *     cannot see;</li>
+ *     <li>any SNAPSHOT artifact the local repository has, when Maven runs offline.</li>
  * </ul>
- * Everything else (a cached SNAPSHOT when online, a version range or the LATEST and RELEASE keywords, which have no
- * file of their own in the local repository, or a URL that names its own repository) is left to the fallback resolver, which applies its own repositories and update policy.
+ * Everything else (a SNAPSHOT anywhere else when online, a version range or the LATEST and RELEASE keywords, which
+ * have no file of their own in the local repository, or a URL that names its own repository) is left to the fallback
+ * resolver, which applies its own repositories and update policy.
  */
 public class ReactorMavenResolver implements MavenResolver {
 
@@ -63,6 +65,13 @@ public class ReactorMavenResolver implements MavenResolver {
      * Content type of the Maven Resolver local repository that tracks where each artifact comes from.
      */
     private static final String ENHANCED = "enhanced";
+
+    /**
+     * Used to find out whether the local repository is split when the project has no remote repositories. A split
+     * repository keeps installed artifacts apart from those of any remote repository.
+     */
+    private static final List<RemoteRepository> ANY_REPOSITORY = Collections.singletonList(
+            new RemoteRepository.Builder("any", "default", "https://repository.invalid/").build());
 
     private final WorkspaceReader reactor;
     private final RepositorySystemSession session;
@@ -121,10 +130,15 @@ public class ReactorMavenResolver implements MavenResolver {
         if (!artifact.isSnapshot() || session.isOffline()) {
             return result.getFile();
         }
-        // The enhanced local repository records installed artifacts in _remote.repositories with an empty repository
-        // id, and then returns a result without a repository. A SNAPSHOT downloaded from a remote repository is left
-        // to the fallback resolver, which applies its update policy.
-        return result.getRepository() == null ? result.getFile() : null;
+        // Online, a SNAPSHOT is only taken from the installed area of a split local repository, which the fallback
+        // resolver cannot see. Anywhere else the fallback resolver finds the file itself and applies its update
+        // policy. The repository result does not tell them apart: Maven Resolver copies a downloaded SNAPSHOT to its
+        // base version (snapshot normalization) without registering the copy, so the copy looks installed.
+        File base = manager.getRepository().getBasedir();
+        File installed = new File(base, manager.getPathForLocalArtifact(artifact));
+        boolean split = (repositories.isEmpty() ? ANY_REPOSITORY : repositories).stream().noneMatch(r ->
+                installed.equals(new File(base, manager.getPathForRemoteArtifact(artifact, r, PROJECT_CONTEXT))));
+        return split && installed.equals(result.getFile()) ? result.getFile() : null;
     }
 
     /**
