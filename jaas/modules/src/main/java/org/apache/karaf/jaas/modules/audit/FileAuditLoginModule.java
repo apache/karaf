@@ -49,22 +49,26 @@ public class FileAuditLoginModule extends AbstractAuditLoginModule {
             File file = new File(logFile);
             file.getParentFile().mkdirs();
             FileOutputStream out = new FileOutputStream(file, true);
-            FileChannel channel = out.getChannel();
-            FileLock lock = channel.lock(0, Long.MAX_VALUE, false);
-            PrintWriter writer = new PrintWriter(out, false);
-            String actionStr;
-            switch (action) {
-            case ATTEMPT: actionStr = "Authentication attempt"; break;
-            case SUCCESS: actionStr = "Authentication succeeded"; break;
-            case FAILURE: actionStr = "Authentication failed"; break;
-            case LOGOUT: actionStr = "Explicit logout"; break;
-            default: actionStr = action.toString(); break;
-            }
-            writer.println(DATE_FORMAT.format(date) + " - " + actionStr + " - " + username + " - " + getPrincipalInfo());
-            writer.flush();
-            writer.close();
-            if (lock.isValid()) {
-                lock.release();
+            try {
+                FileChannel channel = out.getChannel();
+                FileLock lock = channel.lock(0, Long.MAX_VALUE, false);
+                PrintWriter writer = new PrintWriter(out, false);
+                String actionStr;
+                switch (action) {
+                case ATTEMPT: actionStr = "Authentication attempt"; break;
+                case SUCCESS: actionStr = "Authentication succeeded"; break;
+                case FAILURE: actionStr = "Authentication failed"; break;
+                case LOGOUT: actionStr = "Explicit logout"; break;
+                default: actionStr = action.toString(); break;
+                }
+                writer.println(DATE_FORMAT.format(date) + " - " + actionStr + " - " + username + " - " + getPrincipalInfo());
+                writer.flush();
+                writer.close();
+                if (lock.isValid()) {
+                    lock.release();
+                }
+            } finally {
+                out.close();
             }
         } catch (IOException e) {
             throw new RuntimeException("Unable to write to authentication log file", e);
@@ -72,3 +76,4 @@ public class FileAuditLoginModule extends AbstractAuditLoginModule {
     }
 
 }
+
