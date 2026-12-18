@@ -76,6 +76,7 @@ import org.osgi.framework.startlevel.BundleStartLevel;
 import org.osgi.framework.wiring.BundleRevision;
 import org.osgi.framework.wiring.BundleWire;
 import org.osgi.framework.wiring.BundleWiring;
+import org.osgi.namespace.service.ServiceNamespace;
 import org.osgi.resource.Namespace;
 import org.osgi.resource.Requirement;
 import org.osgi.resource.Resource;
@@ -481,7 +482,8 @@ public class Deployer {
             if (resolver.getWiring() != null) {
                 for (List<Wire> wires : resolver.getWiring().values()) {
                     for (Wire wire : wires) {
-                        if (features.contains(wire.getRequirer()) && unmanaged.contains(wire.getProvider())) {
+                        if (features.contains(wire.getRequirer()) && unmanaged.contains(wire.getProvider())
+                                && !ServiceNamespace.SERVICE_NAMESPACE.equals(wire.getCapability().getNamespace())) {
                             requested.add(wire.getProvider());
                         }
                     }
