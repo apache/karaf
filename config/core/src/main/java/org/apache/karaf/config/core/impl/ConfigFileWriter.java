@@ -55,7 +55,8 @@ import org.slf4j.LoggerFactory;
  * replaced without changing it otherwise, it is written in place, as before:</p>
  * <ul>
  *     <li>the file is owned by another user, has another group or another ACL than a new file of the directory, or
- *     has several hard links;</li>
+ *     has several hard links (except on Windows, where Java doesn't give the number of links: such a file is
+ *     replaced there, and its other links keep the previous content);</li>
  *     <li>no file can be created in the directory, or the file system can't move a file atomically;</li>
  *     <li>the file is still open by a reader after a few attempts (on Windows, a file open without sharing delete
  *     access can't be replaced).</li>
@@ -80,15 +81,18 @@ final class ConfigFileWriter {
      *
      * @param file the configuration file, created if it does not exist.
      * @param content the complete content of the file.
+     * @return {@code true} if the file was replaced at once, {@code false} if it was written in place.
      */
-    static void write(File file, byte[] content) throws IOException {
+    static boolean write(File file, byte[] content) throws IOException {
         Path target = file.toPath().toAbsolutePath();
         if (Files.exists(target)) {
             target = target.toRealPath();
         }
-        if (!replace(target, content)) {
-            writeContent(target, content);
+        if (replace(target, content)) {
+            return true;
         }
+        writeContent(target, content);
+        return false;
     }
 
     /**
@@ -212,7 +216,7 @@ final class ConfigFileWriter {
     }
 
     /**
-     * The number of hard links of a file, or 1 if the file system does not tell.
+     * The number of hard links of a file, or 1 if the file system does not tell (Windows).
      */
     private static int links(Path file) {
         try {
