@@ -20,7 +20,6 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileReader;
-import java.io.FileWriter;
 import java.io.IOException;
 import java.io.StringReader;
 import java.io.StringWriter;
@@ -337,7 +336,11 @@ public class ConfigRepositoryImpl implements ConfigRepository {
     static TypedProperties load(File file) throws IOException {
         TypedProperties props = new TypedProperties();
         if (file.toURI().toString().endsWith(".json")) {
-            Hashtable<String, Object> configuration = Configurations.buildReader().build(new FileReader(file)).readConfiguration();
+            Hashtable<String, Object> configuration;
+            // the reader is not closed by the configuration reader
+            try (FileReader reader = new FileReader(file)) {
+                configuration = Configurations.buildReader().build(reader).readConfiguration();
+            }
             for (String key : configuration.keySet()) {
                 props.put(key, configuration.get(key));
             }
@@ -350,8 +353,9 @@ public class ConfigRepositoryImpl implements ConfigRepository {
     /**
      * Load the backing file of a configuration.
      *
-     * <p>FileInstall (with {@code felix.fileinstall.enableConfigSave}) and the JSON installer write a configuration
-     * back to its file asynchronously after each update, truncating the file first. Read at that moment, the file is
+     * <p>FileInstall (with {@code felix.fileinstall.enableConfigSave}) writes a configuration back to its file
+     * asynchronously after each update, truncating the file first, as the JSON installer does when it can't replace
+     * the file at once (see {@link ConfigFileWriter}). Read at that moment, the file is
      * empty or incomplete: properties are missing, and the last one read may be cut in the middle of its value (a
      * {@code test2=data2} line read as {@code test2} gives an empty value). Saving what was read would remove or
      * change these properties in both the file and the configuration, so the file is read again, for a short while,
@@ -465,11 +469,16 @@ public class ConfigRepositoryImpl implements ConfigRepository {
         return props;
     }
 
+    /**
+     * Store the properties in a configuration file, replacing it at once: see {@link ConfigFileWriter}.
+     */
     void store(TypedProperties properties, File file) throws IOException {
         if (file.toURI().toString().endsWith(".json")) {
-            Configurations.buildWriter().build(new FileWriter(file)).writeConfiguration(new Hashtable<>(properties));
+            ConfigFileWriter.writeJson(file, new Hashtable<>(properties));
         } else {
-            properties.save(file);
+            ByteArrayOutputStream content = new ByteArrayOutputStream();
+            properties.save(content);
+            ConfigFileWriter.write(file, content.toByteArray());
         }
     }
 
