@@ -19,6 +19,7 @@ package org.apache.karaf.config.core.impl;
 import static java.nio.charset.StandardCharsets.ISO_8859_1;
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assume.assumeFalse;
@@ -76,6 +77,10 @@ public class ConfigFileWriterTest {
     @Test
     public void aConcurrentReaderNeverSeesAnIncompleteFile() throws Exception {
         ConfigFileWriter.write(file.toFile(), LONG);
+        // On Windows, a file can't be replaced while it is open: the writer tries again, then writes it in place. A
+        // reader that always has it open would make that happen, so there it pauses between two reads, as FileInstall
+        // does between two polls.
+        boolean pause = System.getProperty("os.name").startsWith("Windows");
         AtomicBoolean writing = new AtomicBoolean(true);
         List<String> incomplete = Collections.synchronizedList(new ArrayList<>());
         Thread reader = new Thread(() -> {
@@ -88,18 +93,30 @@ public class ConfigFileWriterTest {
                 } catch (IOException e) {
                     // on Windows, the file can't be opened while it is replaced
                 }
+                if (pause) {
+                    try {
+                        Thread.sleep(5);
+                    } catch (InterruptedException e) {
+                        return;
+                    }
+                }
             }
         });
+        int inPlace = 0;
         reader.start();
         try {
             for (int i = 0; i < 300; i++) {
-                ConfigFileWriter.write(file.toFile(), i % 2 == 0 ? SHORT : LONG);
+                if (!ConfigFileWriter.write(file.toFile(), i % 2 == 0 ? SHORT : LONG)) {
+                    inPlace++;
+                }
             }
         } finally {
             writing.set(false);
             reader.join();
         }
-        assertEquals("Incomplete contents read: " + incomplete.size(), Collections.emptyList(), incomplete);
+        assertEquals("Incomplete contents read: " + incomplete.size() + ", writes in place: " + inPlace,
+                Collections.emptyList(), incomplete);
+        assertEquals("Writes in place", 0, inPlace);
         assertArrayEquals(LONG, Files.readAllBytes(file));
         assertEquals("No temporary file left", Collections.singletonList(file), list());
     }
@@ -156,11 +173,13 @@ public class ConfigFileWriterTest {
         Files.write(other, LONG);
         try {
             Files.createLink(file, other);
+            // Java gives the number of links of a file on Unix only: on Windows, the file is replaced
+            Files.getAttribute(file, "unix:nlink");
         } catch (IOException | UnsupportedOperationException e) {
             assumeNoException(e);
         }
 
-        ConfigFileWriter.write(file.toFile(), SHORT);
+        assertFalse("Written in place", ConfigFileWriter.write(file.toFile(), SHORT));
 
         assertArrayEquals(SHORT, Files.readAllBytes(file));
         assertArrayEquals("Both links still name the same file", SHORT, Files.readAllBytes(other));
