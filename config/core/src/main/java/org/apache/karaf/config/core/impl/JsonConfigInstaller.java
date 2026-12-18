@@ -31,7 +31,6 @@ import org.slf4j.LoggerFactory;
 
 import java.io.File;
 import java.io.FileReader;
-import java.io.FileWriter;
 import java.net.MalformedURLException;
 import java.net.URI;
 import java.net.URISyntaxException;
@@ -91,7 +90,11 @@ public class JsonConfigInstaller implements ArtifactInstaller, ConfigurationList
         Configuration configuration = getConfiguration(toConfigKey(artifact), configurationPID);
         Dictionary<String, Object> props = configuration.getProperties();
         Hashtable<String, Object> old = props != null ? new Hashtable<>(new DictionaryAsMap<>(props)) : null;
-        Hashtable<String, Object> properties = Configurations.buildReader().build(new FileReader(artifact)).readConfiguration();
+        Hashtable<String, Object> properties;
+        // the reader is not closed by the configuration reader
+        try (FileReader reader = new FileReader(artifact)) {
+            properties = Configurations.buildReader().build(reader).readConfiguration();
+        }
         if (old != null) {
             old.remove(DirectoryWatcher.FILENAME);
             old.remove(Constants.SERVICE_PID);
@@ -154,7 +157,7 @@ public class JsonConfigInstaller implements ArtifactInstaller, ConfigurationList
                     dictionary.remove(DirectoryWatcher.FILENAME);
                     dictionary.remove(Constants.SERVICE_PID);
                     dictionary.remove(ConfigurationAdmin.SERVICE_FACTORYPID);
-                    Configurations.buildWriter().build(new FileWriter(file)).writeConfiguration(dictionary);
+                    ConfigFileWriter.writeJson(file, dictionary);
                 }
             } catch (Exception e) {
                 LOGGER.warn("Can't update json configuration file", e);
