@@ -145,8 +145,16 @@ public class LogServiceLog4j2XmlImpl implements LogServiceInternal {
      * indenting it as needed.
      */
     static void insertIndented(Element loggers, Element element, boolean atBeginning) {
-        NodeList loggerElements = loggers.getElementsByTagName("*");
-        if (atBeginning && loggerElements.getLength() > 0) {
+        // Only direct children of <Loggers> are valid anchors: a nested element
+        // (e.g. an <AppenderRef> inside <Root>) is not a child of loggers
+        Node lastLogger = null;
+        for (Node n = loggers.getLastChild(); n != null; n = n.getPreviousSibling()) {
+            if (n.getNodeType() == Node.ELEMENT_NODE) {
+                lastLogger = n;
+                break;
+            }
+        }
+        if (atBeginning && lastLogger != null) {
             Node insertBefore = loggers.getFirstChild();
             if (insertBefore != null) {
                 if (insertBefore.getNodeType() == Node.TEXT_NODE) {
@@ -159,7 +167,7 @@ public class LogServiceLog4j2XmlImpl implements LogServiceInternal {
                 loggers.appendChild(element);
             }
         } else {
-            Node insertAfter = loggerElements.getLength() > 0 ? loggerElements.item(loggerElements.getLength() - 1) : null;
+            Node insertAfter = lastLogger;
             if (insertAfter != null) {
                 if (insertAfter.getPreviousSibling() != null && insertAfter.getPreviousSibling().getNodeType() == Node.TEXT_NODE) {
                     String indent = insertAfter.getPreviousSibling().getTextContent();
