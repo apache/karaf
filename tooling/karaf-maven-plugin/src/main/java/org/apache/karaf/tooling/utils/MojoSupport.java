@@ -52,6 +52,8 @@ import org.apache.maven.project.MavenProjectHelper;
 import org.apache.maven.project.ProjectBuildingException;
 import org.apache.maven.settings.Proxy;
 import org.codehaus.plexus.PlexusContainer;
+import org.eclipse.aether.repository.WorkspaceReader;
+import org.ops4j.pax.url.mvn.MavenResolver;
 
 @SuppressWarnings({"deprecation", "rawtypes", "unchecked"})
 public abstract class MojoSupport extends AbstractMojo {
@@ -376,4 +378,14 @@ public abstract class MojoSupport extends AbstractMojo {
             throw new RuntimeException("Target is not a directory: " + targetDir);
         }
     }
+
+    /**
+     * Wraps the given resolver, so artifacts are looked up in the Maven reactor and in the local repository of the
+     * Maven session first (see {@link ReactorMavenResolver}).
+     */
+    protected ReactorMavenResolver reactorMavenResolver(WorkspaceReader reactor, MavenResolver fallback) {
+        return new ReactorMavenResolver(reactor, mavenSession.getRepositorySession(),
+                project.getRemoteProjectRepositories(), fallback);
+    }
+
 }
