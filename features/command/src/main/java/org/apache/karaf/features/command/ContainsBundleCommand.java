@@ -58,7 +58,7 @@ public class ContainsBundleCommand extends FeaturesCommandSupport {
     @Completion(InstalledRepoNameCompleter.class)
     String repository;
 
-    @Option(name = "-p", aliases = {"--partial"}, description = "Use partial match on bundle locations", required = false, multiValued = false)
+    @Option(name = "-p", aliases = {"--partial"}, description = "Use partial match on the symbolic name (-s) or the URL (-u)", required = false, multiValued = false)
     boolean partialMatch;
 
     @Option(name = "--wide", description = "Show wide table format, including feature repository URL and description", required = false, multiValued = false)
@@ -78,9 +78,12 @@ public class ContainsBundleCommand extends FeaturesCommandSupport {
             throw new CommandException("Only one bundle selector (id, name or URL) must be specified");
         }
 
+        // the injected context only sees the bundles of its own region, the system bundle sees all of them
+        BundleContext systemContext = bundleContext.getBundle(0).getBundleContext();
+
         List<String> bundleLocations;
         if (bundleId != null) {
-            Bundle bundle = bundleContext.getBundle(bundleId);
+            Bundle bundle = systemContext.getBundle(bundleId);
             if (bundle == null)
                 throw new CommandException("No bundles found with id " + bundleId);
             bundleLocations = Stream.of(bundle.getLocation(), bundle.getHeaders().get(Constants.BUNDLE_UPDATELOCATION))
@@ -88,7 +91,7 @@ public class ContainsBundleCommand extends FeaturesCommandSupport {
                     .map(this::stripRegion)
                     .collect(Collectors.toList());
         } else if (bundleName != null) {
-            bundleLocations = Arrays.stream(bundleContext.getBundles())
+            bundleLocations = Arrays.stream(systemContext.getBundles())
                     .filter(this::bySymbolicName)
                     .flatMap(bundle -> Stream.of(bundle.getLocation(), bundle.getHeaders().get(Constants.BUNDLE_UPDATELOCATION)))
                     .filter(Objects::nonNull)
@@ -128,11 +131,10 @@ public class ContainsBundleCommand extends FeaturesCommandSupport {
             table.column("Repository");
             table.column("Description").maxSize(50);
         }
-        table.emptyTableText(onlyInstalled ? "No features installed" : "No features available");
+        table.emptyTableText(onlyInstalled ? "No installed features contain the specified bundle" : "No features contain the specified bundle");
 
         containingFeatures.stream()
-//                .map(f -> String.format("%s %s", f.getName(), f.getVersion()))
-                .sorted(Comparator.comparing(Feature::getName))
+                .sorted(Comparator.comparing(Feature::getName).thenComparing(Feature::getVersion))
                 .forEach(f -> {
                     Row row = table.addRow();
                     row.addContent(
@@ -155,7 +157,8 @@ public class ContainsBundleCommand extends FeaturesCommandSupport {
         {
             String location = bundleInfo.getLocation();
             String originalLocation = bundleInfo.getOriginalLocation();
-            if (partialMatch) {
+            // the locations of installed bundles are complete, a partial match would also accept other versions (2.1 and 2.11.0)
+            if (partialMatch && bundleUrl != null) {
                 return bundleLocations.stream().anyMatch(bundleLocation ->
                         (location != null && location.contains(bundleLocation)) || (originalLocation != null && originalLocation.contains(bundleLocation)));
             } else {
