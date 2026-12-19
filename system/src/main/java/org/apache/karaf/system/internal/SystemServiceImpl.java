@@ -170,14 +170,14 @@ public class SystemServiceImpl implements SystemService {
             String karafEtc = bundleContext.getProperty("karaf.etc");
             File etcDir = new File(karafEtc);
             File syspropsFile = new File(etcDir, "system.properties");
-            FileInputStream fis = new FileInputStream(syspropsFile);
             Properties props = new Properties();
-            props.load(fis);
-            fis.close();
+            try (FileInputStream fis = new FileInputStream(syspropsFile)) {
+                props.load(fis);
+            }
             props.setProperty("karaf.name", name);
-            FileOutputStream fos = new FileOutputStream(syspropsFile);
-            props.store(fos, "");
-            fos.close();
+            try (FileOutputStream fos = new FileOutputStream(syspropsFile)) {
+                props.store(fos, "");
+            }
         } catch (Exception e) {
             throw new RuntimeException(e.getMessage(), e);
         }
@@ -241,3 +241,4 @@ public class SystemServiceImpl implements SystemService {
     }
 
 }
+
