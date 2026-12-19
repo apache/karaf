@@ -23,6 +23,7 @@ import java.io.IOException;
 import java.lang.reflect.Proxy;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 
@@ -34,6 +35,8 @@ import org.eclipse.aether.internal.impl.DefaultLocalPathPrefixComposerFactory;
 import org.eclipse.aether.internal.impl.DefaultTrackingFileManager;
 import org.eclipse.aether.internal.impl.EnhancedLocalRepositoryManagerFactory;
 import org.eclipse.aether.repository.LocalArtifactRegistration;
+import org.eclipse.aether.repository.LocalArtifactRequest;
+import org.eclipse.aether.repository.LocalArtifactResult;
 import org.eclipse.aether.repository.LocalRepository;
 import org.eclipse.aether.repository.LocalRepositoryManager;
 import org.eclipse.aether.repository.RemoteRepository;
@@ -48,7 +51,7 @@ import static org.junit.Assert.fail;
 
 /**
  * Checks {@link ReactorMavenResolver} against the real Maven Resolver enhanced local repository manager, with the
- * split local repository layouts of KARAF-7667.
+ * split local repository layouts of KARAF-7667 and with a tail local repository ({@code maven.repo.local.tail}).
  */
 public class ReactorMavenResolverLocalRepositoryTest {
 
@@ -175,6 +178,71 @@ public class ReactorMavenResolverLocalRepositoryTest {
         assertEquals(installed, resolver(session).resolve("mvn:org.example/foo/1.0-SNAPSHOT"));
     }
 
+    /**
+     * A SNAPSHOT installed in a tail repository is taken from there, as the fallback resolver only reads the head
+     * repository.
+     */
+    @Test
+    public void testInstalledSnapshotInTailRepository() throws Exception {
+        for (DefaultRepositorySystemSession session : Arrays.asList(session(), splitSession())) {
+            File installed = install(session);
+            addHead(session);
+
+            assertEquals(installed, resolver(session).resolve("mvn:org.example/foo/1.0-SNAPSHOT"));
+            assertEquals(0, fallback.calls);
+        }
+    }
+
+    /**
+     * A SNAPSHOT that Maven downloaded into a tail repository is only taken from there when Maven runs offline.
+     */
+    @Test
+    public void testDownloadedSnapshotInTailRepository() throws Exception {
+        DefaultRepositorySystemSession session = session();
+        File copy = download(session);
+        addHead(session);
+
+        assertDownloadedSnapshot(session, copy);
+    }
+
+    /**
+     * Recent Maven Resolver versions register the base version copy of a downloaded SNAPSHOT.
+     */
+    @Test
+    public void testRegisteredSnapshotCopyInTailRepository() throws Exception {
+        DefaultRepositorySystemSession session = session();
+        File copy = download(session);
+        session.getLocalRepositoryManager().add(session, new LocalArtifactRegistration(
+                new DefaultArtifact("org.example", "baz", "jar", "1.0-SNAPSHOT"), CENTRAL, Collections.singleton("")));
+        addHead(session);
+
+        assertDownloadedSnapshot(session, copy);
+    }
+
+    /**
+     * The timestamped file of another artifact in the same directory does not make an installed SNAPSHOT a downloaded
+     * one.
+     */
+    @Test
+    public void testInstalledSnapshotNextToDownloadedClassifier() throws Exception {
+        DefaultRepositorySystemSession session = session();
+        File installed = install(session);
+        write(installed.toPath().resolveSibling("foo-1.0-20240101.120000-1-sources.jar"));
+        addHead(session);
+
+        assertEquals(installed, resolver(session).resolve("mvn:org.example/foo/1.0-SNAPSHOT"));
+        assertEquals(0, fallback.calls);
+
+        write(installed.toPath().resolveSibling("foo-1.0-20240101.120000-1.jar"));
+        try {
+            resolver(session).resolve("mvn:org.example/foo/1.0-SNAPSHOT");
+            fail("A SNAPSHOT that was also downloaded should be left to the fallback resolver when online");
+        } catch (IOException expected) {
+            // expected
+        }
+        assertEquals(1, fallback.calls);
+    }
+
     private void assertDownloadedSnapshot(DefaultRepositorySystemSession session, File copy) throws IOException {
         try {
             resolver(session).resolve("mvn:org.example/baz/1.0-SNAPSHOT");
@@ -231,12 +299,31 @@ public class ReactorMavenResolverLocalRepositoryTest {
         return withLocalRepository(new DefaultRepositorySystemSession());
     }
 
+    /**
+     * Puts an empty head repository in front of the local repository of the session, which becomes the tail. Maven
+     * Resolver 1.8 has no {@code ChainedLocalRepositoryManager}, so this does the same for artifacts: every file of the
+     * tail is available, and everything else comes from the head.
+     */
+    private void addHead(DefaultRepositorySystemSession session) throws Exception {
+        LocalRepositoryManager tail = session.getLocalRepositoryManager();
+        LocalRepositoryManager head = withLocalRepository(session).getLocalRepositoryManager();
+        session.setLocalRepositoryManager((LocalRepositoryManager) Proxy.newProxyInstance(
+                getClass().getClassLoader(), new Class<?>[] { LocalRepositoryManager.class }, (proxy, method, args) -> {
+                    Object result = method.invoke(head, args);
+                    if (result instanceof LocalArtifactResult && !((LocalArtifactResult) result).isAvailable()) {
+                        LocalArtifactResult inTail = tail.find(session, (LocalArtifactRequest) args[1]);
+                        return inTail.getFile() != null ? inTail.setAvailable(true) : result;
+                    }
+                    return result;
+                }));
+    }
+
     private DefaultRepositorySystemSession withLocalRepository(DefaultRepositorySystemSession session)
             throws Exception {
         EnhancedLocalRepositoryManagerFactory factory = new EnhancedLocalRepositoryManagerFactory(
                 new DefaultLocalPathComposer(), new DefaultTrackingFileManager(),
                 new DefaultLocalPathPrefixComposerFactory());
-        session.setLocalRepositoryManager(factory.newInstance(session, new LocalRepository(tmp.newFolder("repo"))));
+        session.setLocalRepositoryManager(factory.newInstance(session, new LocalRepository(tmp.newFolder())));
         return session;
     }
 
