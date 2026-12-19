@@ -21,6 +21,7 @@ import java.io.IOException;
 import java.net.MalformedURLException;
 import java.util.Collections;
 import java.util.List;
+import java.util.regex.Pattern;
 
 import org.apache.karaf.features.spi.MavenResolver;
 import org.apache.karaf.util.maven.Parser;
@@ -46,6 +47,8 @@ import org.eclipse.aether.repository.WorkspaceReader;
  *     <li>release artifacts installed by a local build, or cached from one of the project repositories;</li>
  *     <li>SNAPSHOT artifacts installed in the installed area of a split local repository, which the fallback resolver
  *     cannot see;</li>
+ *     <li>SNAPSHOT artifacts installed in a tail local repository ({@code maven.repo.local.tail}), which the fallback
+ *     resolver cannot see either;</li>
  *     <li>any SNAPSHOT artifact the local repository has, when Maven runs offline.</li>
  * </ul>
  * Everything else (a SNAPSHOT anywhere else when online, a version range or the LATEST and RELEASE keywords, which
@@ -72,6 +75,13 @@ public class ReactorMavenResolver implements MavenResolver {
      */
     private static final List<RemoteRepository> ANY_REPOSITORY = Collections.singletonList(
             new RemoteRepository.Builder("any", "default", "https://repository.invalid/").build());
+
+    private static final String SNAPSHOT = "SNAPSHOT";
+
+    /**
+     * What replaces SNAPSHOT in the file name of a SNAPSHOT downloaded from a remote repository.
+     */
+    private static final String TIMESTAMP = "[0-9]{8}\\.[0-9]{6}-[0-9]+";
 
     private final WorkspaceReader reactor;
     private final RepositorySystemSession session;
@@ -130,15 +140,37 @@ public class ReactorMavenResolver implements MavenResolver {
         if (!artifact.isSnapshot() || session.isOffline()) {
             return result.getFile();
         }
-        // Online, a SNAPSHOT is only taken from the installed area of a split local repository, which the fallback
-        // resolver cannot see. Anywhere else the fallback resolver finds the file itself and applies its update
-        // policy. The repository result does not tell them apart: Maven Resolver copies a downloaded SNAPSHOT to its
-        // base version (snapshot normalization) without registering the copy, so the copy looks installed.
+        // Online, an installed SNAPSHOT is only taken from where the fallback resolver cannot see it: a tail local
+        // repository, or the installed area of a split local repository. Anywhere else the fallback resolver finds the
+        // file itself and applies its update policy. The repository result does not tell an installed SNAPSHOT from a
+        // downloaded one: Maven Resolver copies a downloaded SNAPSHOT to its base version (snapshot normalization), and
+        // not all its versions register the copy, so the copy may look installed.
         File base = manager.getRepository().getBasedir();
+        if (!result.getFile().toPath().startsWith(base.toPath())) {
+            return result.getRepository() == null && !isDownloaded(artifact, result.getFile())
+                    ? result.getFile() : null;
+        }
         File installed = new File(base, manager.getPathForLocalArtifact(artifact));
         boolean split = (repositories.isEmpty() ? ANY_REPOSITORY : repositories).stream().noneMatch(r ->
                 installed.equals(new File(base, manager.getPathForRemoteArtifact(artifact, r, PROJECT_CONTEXT))));
         return split && installed.equals(result.getFile()) ? result.getFile() : null;
+    }
+
+    /**
+     * Tells whether the file of a SNAPSHOT may come from a remote repository. Maven Resolver keeps the downloaded file,
+     * with a timestamp in its name, next to the copy with the base version. An installed SNAPSHOT has no such file.
+     */
+    private static boolean isDownloaded(Artifact artifact, File file) {
+        String version = artifact.getBaseVersion();
+        if (!artifact.getVersion().equals(version) || !version.endsWith(SNAPSHOT)) {
+            return true;
+        }
+        String prefix = artifact.getArtifactId() + "-" + version.substring(0, version.length() - SNAPSHOT.length());
+        String suffix = (artifact.getClassifier().isEmpty() ? "" : "-" + artifact.getClassifier())
+                + "." + artifact.getExtension();
+        Pattern timestamped = Pattern.compile(Pattern.quote(prefix) + TIMESTAMP + Pattern.quote(suffix));
+        String[] downloads = file.getParentFile().list((dir, name) -> timestamped.matcher(name).matches());
+        return downloads == null || downloads.length > 0;
     }
 
     /**
