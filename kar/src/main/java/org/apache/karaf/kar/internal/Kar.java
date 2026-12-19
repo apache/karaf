@@ -161,9 +161,9 @@ public class Kar {
             dest.mkdirs();
         } else {
             dest.getParentFile().mkdirs();
-            FileOutputStream out = new FileOutputStream(dest);
-            StreamUtils.copy(is, out);
-            out.close();
+            try (FileOutputStream out = new FileOutputStream(dest)) {
+                StreamUtils.copy(is, out);
+            }
         }
         return dest;
     }
@@ -210,3 +210,4 @@ public class Kar {
     } 
 
 }
+
