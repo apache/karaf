@@ -514,8 +514,10 @@ public class ConsoleSessionImpl implements Session {
             LOGGER.debug("Terminal failed, closing the session", e);
             command = null;
         } catch (Throwable t) {
-            if (!running) {
-                // close() was called from another thread (e.g. the SSH channel went away) and closed the terminal
+            if (!running || isTerminalClosed()) {
+                // close() was called from another thread (e.g. the SSH channel went away) and closed the terminal,
+                // or the terminal was closed without close() (e.g. by JLine's JVM shutdown hook for the local
+                // console). Prompting again would fail the same way and loop forever, so end the session.
                 LOGGER.debug("Console session closed while reading a command", t);
                 command = null;
             } else {
@@ -526,6 +528,19 @@ public class ConsoleSessionImpl implements Session {
             reading.set(false);
         }
         return command;
+    }
+
+    /**
+     * A closed JLine terminal throws IllegalStateException from writer(). Ask the terminal rather than matching the
+     * exception readLine() threw: an unrelated error must not end the local console, as that stops the framework.
+     */
+    private boolean isTerminalClosed() {
+        try {
+            jlineTerminal.writer();
+            return false;
+        } catch (IllegalStateException e) {
+            return true;
+        }
     }
 
     private void doExecute(CharSequence command) {
