@@ -99,6 +99,56 @@ public class ConsoleSessionImplTest {
     }
 
     @Test(timeout = 30000)
+    public void testSessionEndsWhenTerminalIsClosedWhileReading() throws Exception {
+        ThreadIO threadIO = EasyMock.createNiceMock(ThreadIO.class);
+        EasyMock.replay(threadIO);
+        CountDownLatch inputClosed = new CountDownLatch(1);
+        // Healthy terminal: input that never delivers data, output that works
+        InputStream in = new InputStream() {
+            @Override
+            public int read() throws IOException {
+                try {
+                    inputClosed.await();
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+                return -1;
+            }
+        };
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        ExternalTerminal terminal = new ExternalTerminal("test", "xterm", in, out, StandardCharsets.UTF_8);
+        SessionFactoryImpl sessionFactory = new SessionFactoryImpl(threadIO);
+        CountDownLatch sessionClosed = new CountDownLatch(1);
+        try {
+            Session session = sessionFactory.create(in, new PrintStream(out), new PrintStream(out),
+                    new JLineTerminal(terminal), "UTF-8", sessionClosed::countDown);
+            Thread thread = new Thread(session, "test console");
+            thread.setDaemon(true);
+            thread.start();
+            // Wait for the prompt: the console thread is now blocked in readLine()
+            long deadline = System.currentTimeMillis() + 10000;
+            while (!out.toString(StandardCharsets.UTF_8).contains(")> ") && System.currentTimeMillis() < deadline) {
+                Thread.sleep(10);
+            }
+            Assert.assertTrue("Console should show a prompt", out.toString(StandardCharsets.UTF_8).contains(")> "));
+            // Close the terminal itself, as JLine's JVM shutdown hook does for the local console,
+            // without going through session.close()
+            terminal.close();
+            thread.join(10000);
+            boolean alive = thread.isAlive();
+            session.close();
+            Assert.assertFalse("Console thread should end when its terminal is closed", alive);
+            Assert.assertEquals("Session should be closed when its terminal is closed", 0, sessionClosed.getCount());
+            Assert.assertFalse("A closed terminal should not be reported as a command error",
+                    out.toString(StandardCharsets.UTF_8).contains("Error executing command"));
+        } finally {
+            inputClosed.countDown();
+            terminal.close();
+            sessionFactory.stop();
+        }
+    }
+
+    @Test(timeout = 30000)
     public void testSessionClosedBeforeRunEnds() throws Exception {
         ThreadIO threadIO = EasyMock.createNiceMock(ThreadIO.class);
         EasyMock.replay(threadIO);
