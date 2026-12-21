@@ -65,8 +65,8 @@ public class FileUtil
             {
                 out.println("Downloading " + fileName + ".");
             }
-            try (OutputStream os = new FileOutputStream(file);
-                 InputStream is = conn.getInputStream())
+            try (InputStream is = conn.getInputStream();
+                 OutputStream os = new FileOutputStream(file))
             {
                 byte[] buffer = new byte[4096];
                 int count = 0;
@@ -170,14 +170,14 @@ public class FileUtil
                 + targetDir);
         }
 
-        BufferedOutputStream bos = new BufferedOutputStream(
-            new FileOutputStream(new File(targetDir, destName)));
-        int count = 0;
-        while ((count = is.read(buffer)) > 0)
+        try (BufferedOutputStream bos = new BufferedOutputStream(
+            new FileOutputStream(new File(targetDir, destName))))
         {
-            bos.write(buffer, 0, count);
+            int count = 0;
+            while ((count = is.read(buffer)) > 0)
+            {
+                bos.write(buffer, 0, count);
+            }
         }
-        bos.close();
     }
 }
-
