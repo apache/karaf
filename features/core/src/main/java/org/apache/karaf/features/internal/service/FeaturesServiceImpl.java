@@ -49,6 +49,7 @@ import java.util.concurrent.Future;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.function.Function;
 import java.util.function.Predicate;
+import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -195,7 +196,7 @@ public class FeaturesServiceImpl implements FeaturesService, BootManaged, Deploy
         // Resolve
         try {
             Map<String, Map<String, FeatureState>> stateChanges = Collections.emptyMap();
-            doProvisionInThread(requestedFeatures, stateChanges, copyState(), getFeaturesById(), options);
+            doProvisionInThread(required -> requestedFeatures, stateChanges, options);
         } catch (Exception e) {
             LOGGER.warn("Error updating state", e);
         }
@@ -829,22 +830,14 @@ public class FeaturesServiceImpl implements FeaturesService, BootManaged, Deploy
     }
 
     @Override
-    public void installFeatures(Set<String> featuresIn, String region, EnumSet<Option> options) throws Exception {
+    public void installFeatures(Set<String> featuresIn, String regionIn, EnumSet<Option> options) throws Exception {
         Set<FeatureReq> toInstall = map(featuresIn, FeatureReq::parseNameAndRange);
-        State state = copyState();
-        Map<String, Set<String>> requires = copy(state.requirements);
-        if (region == null || region.isEmpty()) {
-            region = ROOT_REGION;
-        }
-        Set<String> requirements = requires.computeIfAbsent(region, k -> new HashSet<>());
-        Set<FeatureReq> existingFeatures = map(requirements, FeatureReq::parseRequirement);
+        String region = regionIn == null || regionIn.isEmpty() ? ROOT_REGION : regionIn;
 
         Set<FeatureReq> toAdd = computeFeaturesToAdd(options, toInstall);
         toAdd.forEach(f -> {
             if (f.isBlacklisted()) {
                 print("Skipping blacklisted feature: " + f, options.contains(Option.Verbose));
-            } else {
-                requirements.add(f.toRequirement());
             }
         });
         List<FeatureReq> notBlacklisted = toAdd.stream()
@@ -853,15 +846,20 @@ public class FeaturesServiceImpl implements FeaturesService, BootManaged, Deploy
             print("Adding features: " + join(notBlacklisted), options.contains(Option.Verbose));
         }
 
-        if (options.contains(Option.Upgrade)) {
-            Set<FeatureReq> toRemove = computeFeaturesToRemoveOnUpdate(toAdd, existingFeatures);
-            toRemove.forEach(f -> requirements.remove(f.toRequirement()));
-            if (!toRemove.isEmpty()) {
-                print("Removing features: " + join(toRemove), options.contains(Option.Verbose));
-            }
-        }
+        doProvisionInThread(requires -> {
+            Set<String> requirements = requires.computeIfAbsent(region, k -> new HashSet<>());
+            Set<FeatureReq> existingFeatures = map(requirements, FeatureReq::parseRequirement);
+            notBlacklisted.forEach(f -> requirements.add(f.toRequirement()));
 
-        doProvisionInThread(requires, emptyMap(), state, getFeaturesById(), options);
+            if (options.contains(Option.Upgrade)) {
+                Set<FeatureReq> toRemove = computeFeaturesToRemoveOnUpdate(toAdd, existingFeatures);
+                toRemove.forEach(f -> requirements.remove(f.toRequirement()));
+                if (!toRemove.isEmpty()) {
+                    print("Removing features: " + join(toRemove), options.contains(Option.Verbose));
+                }
+            }
+            return requires;
+        }, emptyMap(), options);
     }
     
     private Set<FeatureReq> computeFeaturesToAdd(EnumSet<Option> options, 
@@ -892,62 +890,58 @@ public class FeaturesServiceImpl implements FeaturesService, BootManaged, Deploy
     }
 
     private Set<FeatureReq> computeFeaturesToRemoveOnUpdate(Set<FeatureReq> featuresToAdd,
-                                                            Set<FeatureReq> existingFeatures) throws Exception {
+                                                            Set<FeatureReq> existingFeatures) {
         Set<String> namedToAdd = map(featuresToAdd, FeatureReq::getName);
         return filter(existingFeatures, f -> namedToAdd.contains(f.getName()) && !featuresToAdd.contains(f));
     }
 
     @Override
-    public void uninstallFeatures(Set<String> featuresIn, String region, EnumSet<Option> options) throws Exception {
+    public void uninstallFeatures(Set<String> featuresIn, String regionIn, EnumSet<Option> options) throws Exception {
         Set<FeatureReq> featureReqs = map(featuresIn, FeatureReq::parseNameAndRange);
-        State state = copyState();
-        Map<String, Set<String>> required = copy(state.requirements);
-        if (region == null || region.isEmpty()) {
-            region = ROOT_REGION;
-        }
-        Set<String> requirements = required.computeIfAbsent(region, k -> new HashSet<>());
-        Set<FeatureReq> existingFeatures = map(requirements, FeatureReq::parseRequirement);
-        Set<FeatureReq> featuresToRemove = new HashSet<>();
-        for (FeatureReq featureReq : featureReqs) {
-            Collection<FeatureReq> toRemove = featureReq.getMatchingRequirements(existingFeatures);
-            if (toRemove.isEmpty()) {
-                throw new IllegalArgumentException("Feature named '" + featureReq + "' is not installed");
+        String region = regionIn == null || regionIn.isEmpty() ? ROOT_REGION : regionIn;
+        doProvisionInThread(required -> {
+            Set<String> requirements = required.computeIfAbsent(region, k -> new HashSet<>());
+            Set<FeatureReq> existingFeatures = map(requirements, FeatureReq::parseRequirement);
+            Set<FeatureReq> featuresToRemove = new HashSet<>();
+            for (FeatureReq featureReq : featureReqs) {
+                Collection<FeatureReq> toRemove = featureReq.getMatchingRequirements(existingFeatures);
+                if (toRemove.isEmpty()) {
+                    throw new IllegalArgumentException("Feature named '" + featureReq + "' is not installed");
+                }
+                featuresToRemove.addAll(toRemove);
             }
-            featuresToRemove.addAll(toRemove);
-        }
-        print("Removing features: " + join(featuresToRemove), options.contains(Option.Verbose));
-        featuresToRemove.forEach(f -> requirements.remove(f.toRequirement()));
-        if (requirements.isEmpty()) {
-            required.remove(region);
-        }
-        doProvisionInThread(required, emptyMap(), state, getFeaturesById(), options);
+            print("Removing features: " + join(featuresToRemove), options.contains(Option.Verbose));
+            featuresToRemove.forEach(f -> requirements.remove(f.toRequirement()));
+            if (requirements.isEmpty()) {
+                required.remove(region);
+            }
+            return required;
+        }, emptyMap(), options);
     }
 
     @Override
     public void updateFeaturesState(Map<String, Map<String, FeatureState>> stateChanges, EnumSet<Option> options) throws Exception {
-        State state = copyState();
-        doProvisionInThread(copy(state.requirements), stateChanges, state, getFeaturesById(), options);
+        doProvisionInThread(UnaryOperator.identity(), stateChanges, options);
     }
 
     @Override
     public void addRequirements(Map<String, Set<String>> requirements, EnumSet<Option> options) throws Exception {
-        State state = copyState();
-        Map<String, Set<String>> required = copy(state.requirements);
-        add(required, requirements);
-        doProvisionInThread(required, emptyMap(), state, getFeaturesById(), options);
+        doProvisionInThread(required -> {
+            add(required, requirements);
+            return required;
+        }, emptyMap(), options);
     }
 
     @Override
     public void removeRequirements(Map<String, Set<String>> requirements, EnumSet<Option> options) throws Exception {
-        State state = copyState();
-        Map<String, Set<String>> required = copy(state.requirements);
-        remove(required, requirements);
-        doProvisionInThread(required, emptyMap(), state, getFeaturesById(), options);
+        doProvisionInThread(required -> {
+            remove(required, requirements);
+            return required;
+        }, emptyMap(), options);
     }
 
     @Override
     public void updateReposAndRequirements(Set<URI> repos, Map<String, Set<String>> requirements, EnumSet<Option> options) throws Exception {
-        State stateCopy;
         synchronized (lock) {
             // Remove repo
             Set<String> reps = map(repos, URI::toString);
@@ -963,9 +957,8 @@ public class FeaturesServiceImpl implements FeaturesService, BootManaged, Deploy
                 repositories.addRepository(createRepository(URI.create(uri)));
             }
             saveState();
-            stateCopy = state.copy();
         }
-        doProvisionInThread(requirements, emptyMap(), stateCopy, getFeaturesById(), options, false);
+        doProvisionInThread(required -> requirements, emptyMap(), options, false);
     }
 
     @Override
@@ -1003,18 +996,15 @@ public class FeaturesServiceImpl implements FeaturesService, BootManaged, Deploy
      * the command may be interrupted while waiting for the refresh to be done, leading
      * to bundles not being started after the refresh.
      *
-     * @param requirements the provided requirements to match.
+     * @param requirements computes the requirements to match from the current ones.
      * @param stateChanges the current features state.
-     * @param state the current provisioning state.
      * @param options the provisioning options.
      * @throws Exception in case of provisioning failure.
      */
-    private void doProvisionInThread(final Map<String, Set<String>> requirements,
+    private void doProvisionInThread(final UnaryOperator<Map<String, Set<String>>> requirements,
                                     final Map<String, Map<String, FeatureState>> stateChanges,
-                                    final State state,
-                                    final Map<String, Feature> featureById,
                                     final EnumSet<Option> options) throws Exception {
-        doProvisionInThread(requirements, stateChanges, state, featureById, options, true);
+        doProvisionInThread(requirements, stateChanges, options, true);
     }
 
     /**
@@ -1023,24 +1013,23 @@ public class FeaturesServiceImpl implements FeaturesService, BootManaged, Deploy
      * the command may be interrupted while waiting for the refresh to be done, leading
      * to bundles not being started after the refresh.
      *
-     * @param requirements the provided requirements to match.
+     * @param requirements computes the requirements to match from the current ones.
      * @param stateChanges the current features state.
-     * @param state the current provisioning state.
      * @param options the provisioning options.
      * @param wait wait for provisioning to complete
      * @throws Exception in case of provisioning failure.
      */
-    private void doProvisionInThread(final Map<String, Set<String>> requirements,
+    private void doProvisionInThread(final UnaryOperator<Map<String, Set<String>>> requirements,
                                      final Map<String, Map<String, FeatureState>> stateChanges,
-                                     final State state,
-                                     final Map<String, Feature> featureById,
                                      final EnumSet<Option> options,
                                      boolean wait) throws Exception {
         try {
             final String outputFile = this.outputFile.get();
             this.outputFile.set(null);
             Future<Object> future = executor.submit(() -> {
-                doProvision(requirements, stateChanges, state, featureById, options, outputFile);
+                // the previous deployment may have changed the state since this one was requested
+                State state = copyState();
+                doProvision(requirements.apply(copy(state.requirements)), stateChanges, state, getFeaturesById(), options, outputFile);
                 return null;
             });
             if (wait) {
@@ -1314,8 +1303,7 @@ public class FeaturesServiceImpl implements FeaturesService, BootManaged, Deploy
         this.repositories = new RepositoryCacheImpl(featuresProcessor, this::openMavenUri);
         this.refreshRepositories(uris);
 
-        State state = copyState();
-        doProvisionInThread(state.requirements, emptyMap(), state, getFeaturesById(), options);
+        doProvisionInThread(UnaryOperator.identity(), emptyMap(), options);
     }
 
 }

@@ -46,6 +46,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.function.Predicate;
+import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -340,14 +341,17 @@ public class SimpleFeaturesServiceImpl implements FeaturesService, BootManaged, 
             if (repository == null) {
                 return;
             }
-            if (uninstall) {
-                Feature[] features = repository.getFeatures();
-                Set<String> featureNames = new HashSet<>();
-                for (Feature f : features) {
-                    featureNames.add(f.getName());
-                }
-                uninstallFeatures(featureNames, EnumSet.noneOf(Option.class));
+        }
+        if (uninstall) {
+            // not while holding the lock, the deployment thread needs it
+            Feature[] features = repository.getFeatures();
+            Set<String> featureNames = new HashSet<>();
+            for (Feature f : features) {
+                featureNames.add(f.getName());
             }
+            uninstallFeatures(featureNames, EnumSet.noneOf(Option.class));
+        }
+        synchronized (lock) {
             state.repositories.remove(uri.toString());
             repositories.removeRepository(uri);
             featureCache = null;
@@ -563,22 +567,14 @@ public class SimpleFeaturesServiceImpl implements FeaturesService, BootManaged, 
     }
 
     @Override
-    public void installFeatures(Set<String> featuresIn, String region, EnumSet<Option> options) throws Exception {
+    public void installFeatures(Set<String> featuresIn, String regionIn, EnumSet<Option> options) throws Exception {
         Set<FeatureReq> toInstall = map(featuresIn, FeatureReq::parseNameAndRange);
-        State state = copyState();
-        Map<String, Set<String>> requires = copy(state.requirements);
-        if (region == null || region.isEmpty()) {
-            region = ROOT_REGION;
-        }
-        Set<String> requirements = requires.computeIfAbsent(region, k -> new HashSet<>());
-        Set<FeatureReq> existingFeatures = map(requirements, FeatureReq::parseRequirement);
+        String region = regionIn == null || regionIn.isEmpty() ? ROOT_REGION : regionIn;
 
         Set<FeatureReq> toAdd = computeFeaturesToAdd(options, toInstall);
         toAdd.forEach(f -> {
             if (f.isBlacklisted()) {
                 print("Skipping blacklisted feature: " + f, options.contains(Option.Verbose));
-            } else {
-                requirements.add(f.toRequirement());
             }
         });
         List<FeatureReq> notBlacklisted = toAdd.stream()
@@ -587,15 +583,20 @@ public class SimpleFeaturesServiceImpl implements FeaturesService, BootManaged, 
             print("Adding features: " + join(notBlacklisted), options.contains(Option.Verbose));
         }
 
-        if (options.contains(Option.Upgrade)) {
-            Set<FeatureReq> toRemove = computeFeaturesToRemoveOnUpdate(toAdd, existingFeatures);
-            toRemove.forEach(f -> requirements.remove(f.toRequirement()));
-            if (!toRemove.isEmpty()) {
-                print("Removing features: " + join(toRemove), options.contains(Option.Verbose));
-            }
-        }
+        doProvisionInThread(requires -> {
+            Set<String> requirements = requires.computeIfAbsent(region, k -> new HashSet<>());
+            Set<FeatureReq> existingFeatures = map(requirements, FeatureReq::parseRequirement);
+            notBlacklisted.forEach(f -> requirements.add(f.toRequirement()));
 
-        doProvisionInThread(requires, state, options);
+            if (options.contains(Option.Upgrade)) {
+                Set<FeatureReq> toRemove = computeFeaturesToRemoveOnUpdate(toAdd, existingFeatures);
+                toRemove.forEach(f -> requirements.remove(f.toRequirement()));
+                if (!toRemove.isEmpty()) {
+                    print("Removing features: " + join(toRemove), options.contains(Option.Verbose));
+                }
+            }
+            return requires;
+        }, options);
     }
 
     @Override
@@ -624,29 +625,27 @@ public class SimpleFeaturesServiceImpl implements FeaturesService, BootManaged, 
     }
 
     @Override
-    public void uninstallFeatures(Set<String> featuresIn, String region, EnumSet<Option> options) throws Exception {
+    public void uninstallFeatures(Set<String> featuresIn, String regionIn, EnumSet<Option> options) throws Exception {
         Set<FeatureReq> featureReqs = map(featuresIn, FeatureReq::parseNameAndRange);
-        State state = copyState();
-        Map<String, Set<String>> required = copy(state.requirements);
-        if (region == null || region.isEmpty()) {
-            region = ROOT_REGION;
-        }
-        Set<String> requirements = required.computeIfAbsent(region, k -> new HashSet<>());
-        Set<FeatureReq> existingFeatures = map(requirements, FeatureReq::parseRequirement);
-        Set<FeatureReq> featuresToRemove = new HashSet<>();
-        for (FeatureReq featureReq : featureReqs) {
-            Collection<FeatureReq> toRemove = featureReq.getMatchingRequirements(existingFeatures);
-            if (toRemove.isEmpty()) {
-                throw new IllegalArgumentException("Feature named '" + featureReq + "' is not installed");
+        String region = regionIn == null || regionIn.isEmpty() ? ROOT_REGION : regionIn;
+        doProvisionInThread(required -> {
+            Set<String> requirements = required.computeIfAbsent(region, k -> new HashSet<>());
+            Set<FeatureReq> existingFeatures = map(requirements, FeatureReq::parseRequirement);
+            Set<FeatureReq> featuresToRemove = new HashSet<>();
+            for (FeatureReq featureReq : featureReqs) {
+                Collection<FeatureReq> toRemove = featureReq.getMatchingRequirements(existingFeatures);
+                if (toRemove.isEmpty()) {
+                    throw new IllegalArgumentException("Feature named '" + featureReq + "' is not installed");
+                }
+                featuresToRemove.addAll(toRemove);
             }
-            featuresToRemove.addAll(toRemove);
-        }
-        print("Removing features: " + join(featuresToRemove), options.contains(Option.Verbose));
-        featuresToRemove.forEach(f -> requirements.remove(f.toRequirement()));
-        if (requirements.isEmpty()) {
-            required.remove(region);
-        }
-        doProvisionInThread(required, state, options);
+            print("Removing features: " + join(featuresToRemove), options.contains(Option.Verbose));
+            featuresToRemove.forEach(f -> requirements.remove(f.toRequirement()));
+            if (requirements.isEmpty()) {
+                required.remove(region);
+            }
+            return required;
+        }, options);
     }
 
     @Override
@@ -667,23 +666,22 @@ public class SimpleFeaturesServiceImpl implements FeaturesService, BootManaged, 
 
     @Override
     public void addRequirements(Map<String, Set<String>> requirements, EnumSet<Option> options) throws Exception {
-        State state = copyState();
-        Map<String, Set<String>> required = copy(state.requirements);
-        add(required, requirements);
-        doProvisionInThread(required, state, options);
+        doProvisionInThread(required -> {
+            add(required, requirements);
+            return required;
+        }, options);
     }
 
     @Override
     public void removeRequirements(Map<String, Set<String>> requirements, EnumSet<Option> options) throws Exception {
-        State state = copyState();
-        Map<String, Set<String>> required = copy(state.requirements);
-        remove(required, requirements);
-        doProvisionInThread(required, state, options);
+        doProvisionInThread(required -> {
+            remove(required, requirements);
+            return required;
+        }, options);
     }
 
     @Override
     public void updateReposAndRequirements(Set<URI> repos, Map<String, Set<String>> requirements, EnumSet<Option> options) throws Exception {
-        State stateCopy;
         synchronized (lock) {
             Set<String> reps = map(repos, URI::toString);
             Set<String> toRemove = diff(state.repositories, reps);
@@ -698,9 +696,8 @@ public class SimpleFeaturesServiceImpl implements FeaturesService, BootManaged, 
                 repositories.addRepository(createRepository(URI.create(uri)));
             }
             saveState();
-            stateCopy = state.copy();
         }
-        doProvisionInThread(requirements, stateCopy, options);
+        doProvisionInThread(required -> requirements, options);
     }
 
     @Override
@@ -746,8 +743,7 @@ public class SimpleFeaturesServiceImpl implements FeaturesService, BootManaged, 
         this.repositories = new RepositoryCacheImpl(featuresProcessor, this::openMavenUri);
         this.refreshRepositories(uris);
 
-        State state = copyState();
-        doProvisionInThread(state.requirements, state, options);
+        doProvisionInThread(UnaryOperator.identity(), options);
     }
 
     //
@@ -850,12 +846,13 @@ public class SimpleFeaturesServiceImpl implements FeaturesService, BootManaged, 
         return filter(existingFeatures, f -> namedToAdd.contains(f.getName()) && !featuresToAdd.contains(f));
     }
 
-    private void doProvisionInThread(final Map<String, Set<String>> requirements,
-                                     final State state,
+    private void doProvisionInThread(final UnaryOperator<Map<String, Set<String>>> requirements,
                                      final EnumSet<Option> options) throws Exception {
         try {
             Future<Object> future = executor.submit(() -> {
-                doProvision(requirements, state, options);
+                // the previous deployment may have changed the state since this one was requested
+                State state = copyState();
+                doProvision(requirements.apply(copy(state.requirements)), state, options);
                 return null;
             });
             future.get();

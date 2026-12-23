@@ -34,8 +34,12 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 import org.apache.karaf.features.BundleInfo;
+import org.apache.karaf.features.DeploymentEvent;
+import org.apache.karaf.features.DeploymentListener;
 import org.apache.karaf.features.Feature;
 import org.apache.karaf.features.FeatureEvent;
 import org.apache.karaf.features.FeaturesListener;
@@ -46,9 +50,11 @@ import org.apache.karaf.features.TestBase;
 import org.junit.Test;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
+import static org.junit.Assert.assertTrue;
 
 /**
  * Abstract test class with tests that work against the {@link FeaturesService} API,
@@ -373,9 +379,79 @@ public abstract class AbstractFeaturesServiceTest extends TestBase {
         assertEquals(2, events.received.size());
     }
 
+    @Test(timeout = 30000)
+    public void testRemoveRepositoryWithUninstall() throws Exception {
+        URI uri = createTempRepo("<features name='test' xmlns='http://karaf.apache.org/xmlns/features/v1.0.0'>"
+                + "  <feature name='f1' version='1.0'/>"
+                + "</features>");
+        FeaturesService svc = createServiceForRepoTests();
+        svc.addRepository(uri);
+        Feature f1 = svc.getFeature("f1");
+        svc.installFeature(f1.getName());
+        assertTrue(svc.isInstalled(f1));
+
+        svc.removeRepository(uri, true);
+
+        assertFalse(svc.isInstalled(f1));
+        assertEquals(0, svc.listRepositories().length);
+    }
+
+    //
+    // Deployment tests
+    //
+
+    @Test
+    public void testInstallDuringDeployment() throws Exception {
+        URI uri = createTempRepo("<features name='test' xmlns='http://karaf.apache.org/xmlns/features/v1.0.0'>"
+                + "  <feature name='f1' version='1.0'/>"
+                + "  <feature name='f2' version='1.0'/>"
+                + "</features>");
+        FeaturesService svc = createServiceForRepoTests();
+        svc.addRepository(uri);
+        InstallDuringDeployment listener = new InstallDuringDeployment(svc, "f2");
+        svc.registerListener(listener);
+
+        svc.installFeature("f1");
+        assertTrue(listener.finished.await(30, TimeUnit.SECONDS));
+
+        assertTrue(svc.isInstalled(svc.getFeature("f1")));
+        assertTrue(svc.isInstalled(svc.getFeature("f2")));
+    }
+
     //
     // Shared helpers
     //
+
+    /**
+     * Installs a feature from the deployment thread, while the first deployment is running.
+     */
+    static class InstallDuringDeployment implements DeploymentListener {
+        final CountDownLatch finished = new CountDownLatch(2);
+        private final FeaturesService svc;
+        private final String feature;
+        private boolean requested;
+
+        InstallDuringDeployment(FeaturesService svc, String feature) {
+            this.svc = svc;
+            this.feature = feature;
+        }
+
+        @Override
+        public void deploymentEvent(DeploymentEvent event) {
+            if (event == DeploymentEvent.DEPLOYMENT_STARTED && !requested) {
+                requested = true;
+                // interrupts the wait for the new deployment, which can't run before this one ends
+                Thread.currentThread().interrupt();
+                try {
+                    svc.installFeature(feature);
+                } catch (Exception e) {
+                    // checked by the installed features
+                }
+            } else if (event == DeploymentEvent.DEPLOYMENT_FINISHED && requested) {
+                finished.countDown();
+            }
+        }
+    }
 
     static class RepositoryEvents implements FeaturesListener {
         final List<RepositoryEvent> received = new ArrayList<>();
