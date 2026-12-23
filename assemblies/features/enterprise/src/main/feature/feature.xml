@@ -228,11 +228,12 @@ com.atomikos.icatch.log_base_dir=${karaf.data}/atomikos
 
     <feature name="eclipselink" description="Eclipselink JPA persistence engine support" version="${eclipselink.version}">
         <details>Eclipselink persistence engine.</details>
-        <bundle dependency="true">mvn:jakarta.persistence/jakarta.persistence-api/3.1.0</bundle>
+        <bundle dependency="true">mvn:jakarta.persistence/jakarta.persistence-api/3.2.0</bundle>
+        <!-- EclipseLink 5 requires OW2 ASM -->
+        <feature>asm</feature>
         <feature version="[2,3)">transaction</feature>
         <bundle>mvn:org.eclipse.persistence/org.eclipse.persistence.jpa/${eclipselink.version}</bundle>
         <bundle>mvn:org.eclipse.persistence/org.eclipse.persistence.core/${eclipselink.version}</bundle>
-        <bundle>mvn:org.eclipse.persistence/org.eclipse.persistence.asm/9.7.0</bundle>
         <bundle>mvn:org.eclipse.persistence/org.eclipse.persistence.jpa.jpql/${eclipselink.version}</bundle>
         <capability>
             osgi.service;objectClass=jakarta.persistence.spi.PersistenceProvider;effective:=active;jakarta.persistence.provider=org.eclipse.persistence.jpa.PersistenceProvider
