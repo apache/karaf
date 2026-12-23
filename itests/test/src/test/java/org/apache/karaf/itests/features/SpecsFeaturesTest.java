@@ -146,7 +146,15 @@ public class SpecsFeaturesTest extends BaseTest {
 
     @Test
     public void installJacksonJaxrsFeature() throws Exception {
-        installAssertAndUninstallFeatures("jackson-jaxrs");
+        installAndAssertFeature("jackson-jaxrs");
+        assertBundleInstalled("com.fasterxml.jackson.jakarta.rs.jackson-jakarta-rs-json-provider");
+        assertBundleInstalled("jakarta.ws.rs-api");
+    }
+
+    @Test
+    public void installJacksonJaxrs218Feature() throws Exception {
+        installAndAssertFeature("jackson-jaxrs/2.18.8");
+        assertBundleInstalled("com.fasterxml.jackson.jaxrs.jackson-jaxrs-json-provider");
     }
 
     @Test

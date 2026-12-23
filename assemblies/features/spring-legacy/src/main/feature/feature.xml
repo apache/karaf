@@ -385,7 +385,7 @@
 
     <feature name="spring-jms" description="Spring 6.0.x JMS support" version="${spring60.version}">
         <feature version="[${spring60.version},6.1)">spring-tx</feature>
-        <bundle dependency="true">mvn:jakarta.jms/jakarta.jms-api/3.1.0</bundle>
+        <bundle dependency="true">mvn:jakarta.jms/jakarta.jms-api/${spec.jms.version}</bundle>
         <bundle start-level="30">wrap:mvn:org.springframework/spring-jms/${spring60.version}</bundle>
     </feature>
 
