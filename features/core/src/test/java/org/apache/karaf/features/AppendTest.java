@@ -99,7 +99,9 @@ public class AppendTest {
         c.verify();
         assertEquals("data/pax-web-jsp", captured.getValue().get("jakarta.servlet.context.tempdir"));
         Properties props = new Properties();
-        props.load(new FileInputStream(cfgFile));
+        try (FileInputStream in = new FileInputStream(cfgFile)) {
+            props.load(in);
+        }
         String v = props.getProperty("jakarta.servlet.context.tempdir");
         assertTrue("${karaf.data}/pax-web-jsp".equals(v) || "data/pax-web-jsp".equals(v));
 //        assertEquals("${karaf.data}/pax-web-jsp", props.getProperty("jakarta.servlet.context.tempdir"));
@@ -112,7 +114,8 @@ public class AppendTest {
             .andReturn(new Configuration[] {
                                             config
         }).atLeastOnce();
-        expect(config.getProcessedProperties(null)).andReturn(original).atLeastOnce();
+        expect(config.getProperties()).andReturn(original).atLeastOnce();
+        expect(config.getProcessedProperties(null)).andReturn(original).anyTimes();
         return config;
     }
 

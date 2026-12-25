@@ -124,7 +124,7 @@ final class ConfigFileWriter {
      *
      * @return {@code true} if the file was replaced, {@code false} if it has to be written in place.
      */
-    private static boolean replace(Path target, byte[] content) {
+    static boolean replace(Path target, byte[] content) {
         Path temp;
         try {
             temp = createTemp(target);

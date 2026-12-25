@@ -17,18 +17,22 @@
 package org.apache.karaf.config.core.impl;
 
 import java.io.File;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Hashtable;
 
 import org.apache.karaf.util.config.ConfigurationPID;
 import org.junit.Test;
 import org.osgi.service.cm.Configuration;
 import org.osgi.service.cm.ConfigurationAdmin;
+import org.osgi.service.cm.ConfigurationEvent;
 
 import static org.easymock.EasyMock.anyObject;
 import static org.easymock.EasyMock.expect;
 import static org.easymock.EasyMock.mock;
 import static org.easymock.EasyMock.replay;
 import static org.easymock.EasyMock.verify;
+import static org.junit.Assert.assertEquals;
 
 public class JsonConfigInstallerTest {
 
@@ -91,6 +95,33 @@ public class JsonConfigInstallerTest {
         installer.install(artifact);
 
         verify(configuration, configurationAdmin);
+    }
+
+    @Test
+    public void storedValuesAreWrittenToTheFile() throws Exception {
+        final Path file = Files.createTempFile("json-config-installer", ".cfg.json");
+        try {
+            final Hashtable<String, Object> stored = new Hashtable<>();
+            stored.put("felix.fileinstall.filename", file.toUri().toString());
+            stored.put("password", "$[secret:db.password]");
+            final Hashtable<String, Object> processed = new Hashtable<>(stored);
+            processed.put("password", "cleartext");
+            final Configuration configuration = mock(Configuration.class);
+            expect(configuration.getProperties()).andReturn(stored).anyTimes();
+            expect(configuration.getProcessedProperties(anyObject())).andReturn(processed).anyTimes();
+            final ConfigurationAdmin configurationAdmin = mock(ConfigurationAdmin.class);
+            expect(configurationAdmin.getConfiguration("my.pid", null)).andReturn(configuration);
+            final ConfigurationEvent event = mock(ConfigurationEvent.class);
+            expect(event.getType()).andReturn(ConfigurationEvent.CM_UPDATED).anyTimes();
+            expect(event.getPid()).andReturn("my.pid").anyTimes();
+            replay(configuration, configurationAdmin, event);
+
+            new JsonConfigInstaller(configurationAdmin).configurationEvent(event);
+
+            assertEquals("$[secret:db.password]", ConfigRepositoryImpl.load(file.toFile()).get("password"));
+        } finally {
+            Files.delete(file);
+        }
     }
 
 }

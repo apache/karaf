@@ -155,22 +155,42 @@ public class ProxyServiceImpl implements ProxyService {
         try {
             // get configuration
             Configuration configuration = configurationAdmin.getConfiguration(CONFIGURATION_PID);
-            Dictionary<String, Object> configurationProperties = configuration.getProcessedProperties(null);
+            Dictionary<String, Object> configurationProperties = configuration.getProperties();
             if (configurationProperties == null) {
                 configurationProperties = new Hashtable<>();
             }
-            // convert proxies map to String array
-            String[] proxyArray = new String[proxies.size()];
-            int i = 0;
+            // the proxies hold the processed values: keep the stored line of the ones that did not change
+            Map<String, String> storedLines = getStoredLines(configurationProperties, configuration.getProcessedProperties(null));
+            List<String> lines = new ArrayList<>();
             for (Map.Entry<String, Proxy> entry : proxies.entrySet()) {
-                proxyArray[i] = entry.getKey() + " " + entry.getValue().getProxyTo() + " " + entry.getValue().getBalancingPolicy();
-                i++;
+                String line = entry.getKey() + " " + entry.getValue().getProxyTo() + " " + entry.getValue().getBalancingPolicy();
+                lines.add(storedLines.getOrDefault(line, line));
             }
-            configurationProperties.put(CONFIGURATION_KEY, proxyArray);
+            configurationProperties.put(CONFIGURATION_KEY, lines.toArray(new String[0]));
             configuration.update(configurationProperties);
         } catch (Exception e) {
             LOG.error("unable to update http proxy from configuration", e);
         }
+    }
+
+    /**
+     * Return the stored line of each processed one.
+     */
+    private static Map<String, String> getStoredLines(Dictionary<String, Object> stored, Dictionary<String, Object> processed) {
+        Map<String, String> lines = new HashMap<>();
+        Object storedValue = stored.get(CONFIGURATION_KEY);
+        Object processedValue = processed != null ? processed.get(CONFIGURATION_KEY) : null;
+        if (storedValue instanceof String[] && processedValue instanceof String[]) {
+            String[] storedArray = (String[]) storedValue;
+            String[] processedArray = (String[]) processedValue;
+            // another length means that the whole value is overridden
+            if (storedArray.length == processedArray.length) {
+                for (int i = 0; i < storedArray.length; i++) {
+                    lines.put(processedArray[i], storedArray[i]);
+                }
+            }
+        }
+        return lines;
     }
 
     private void validateUrl(String url)

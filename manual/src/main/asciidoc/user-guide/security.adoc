@@ -492,7 +492,8 @@ By default, Apache Karaf defines the following commands ACLs:
  This ACL limits the execution of `config:*` commands with `jmx.acl.*`, `org.apache.karaf.command.acl.*`, and
  `org.apache.karaf.service.acl.*` configuration PID to the users with `admin` role. For the other configuration PID,
  the users with the `manager` role can execute `config:*` commands. As `config:install` writes an arbitrary file into
- the `etc` folder, it is restricted to the users with the `admin` role.
+ the `etc` folder, it is restricted to the users with the `admin` role. `config:key-create` and `config:encrypt` are
+ also restricted to the `admin` role.
 * `etc/org.apache.karaf.command.acl.dev.cfg` configuration file (provided by the `diagnostic` feature) defines the ACL for `dev:*` commands.
  As `dev:dump-create` writes a zip archive (or a directory) at a path chosen by the caller, replacing any existing file, and includes a heap dump of the JVM
  by default, it is restricted to the users with the `admin` role.

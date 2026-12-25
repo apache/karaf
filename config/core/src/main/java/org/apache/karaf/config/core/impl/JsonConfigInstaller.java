@@ -148,10 +148,11 @@ public class JsonConfigInstaller implements ArtifactInstaller, ConfigurationList
         } else if (event.getType() == ConfigurationEvent.CM_UPDATED) {
             try {
                 Configuration configuration = configurationAdmin.getConfiguration(event.getPid(), null);
-                Dictionary<String, Object> dictionary = configuration.getProcessedProperties(null);
+                // the stored values: the processed ones must not be written to the file
+                Dictionary<String, Object> dictionary = configuration.getProperties();
                 File file = null;
                 if (dictionary != null && dictionary.get(DirectoryWatcher.FILENAME) != null) {
-                    file = getCfgFileFromProperty(configuration.getProperties().get(DirectoryWatcher.FILENAME));
+                    file = getCfgFileFromProperty(dictionary.get(DirectoryWatcher.FILENAME));
                 }
                 if (file != null && canHandle(file)) {
                     dictionary.remove(DirectoryWatcher.FILENAME);
