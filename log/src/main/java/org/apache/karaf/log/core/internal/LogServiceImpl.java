@@ -19,6 +19,7 @@ package org.apache.karaf.log.core.internal;
 import java.io.IOException;
 import java.util.Dictionary;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 
@@ -95,7 +96,7 @@ public class LogServiceImpl implements LogService, PaxAppender {
 
     public void setLevel(String logger, String level) {
         // make sure both uppercase and lowercase levels are supported
-        level = level.toUpperCase();
+        level = level.toUpperCase(Locale.ROOT);
         // check if the level is valid
         Level lvl = Level.valueOf(level);
         // Default logger

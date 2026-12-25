@@ -17,6 +17,7 @@
 package org.apache.karaf.log.command;
 
 import java.io.PrintStream;
+import java.util.Locale;
 
 import org.apache.karaf.log.core.LogEventFormatter;
 import org.apache.karaf.log.core.LogService;
@@ -88,7 +89,7 @@ public class DisplayLog implements Action {
     protected static int getMinLevel(String levelSt) {
         int minLevel = Integer.MAX_VALUE;
         if (levelSt != null) {
-            switch (levelSt.toLowerCase()) {
+            switch (levelSt.toLowerCase(Locale.ROOT)) {
             case "debug": minLevel = DEBUG_INT; break;
             case "info":  minLevel = INFO_INT; break;
             case "warn":  minLevel = WARN_INT; break;
