@@ -27,6 +27,7 @@ import org.apache.karaf.shell.support.completers.StringsCompleter;
 import org.osgi.service.log.LogService;
 
 import java.util.HashMap;
+import java.util.Locale;
 import java.util.Map;
 
 @Command(scope = "log", name = "log", description = "Log a message.")
@@ -54,7 +55,7 @@ public class LogEntry implements Action {
 
     @Override
     public Object execute() throws Exception {
-        logService.log(toLevel(level.toUpperCase()), message);
+        logService.log(toLevel(level.toUpperCase(Locale.ROOT)), message);
         return null;
     }
 
