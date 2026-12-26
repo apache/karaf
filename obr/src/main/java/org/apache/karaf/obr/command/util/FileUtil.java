@@ -53,10 +53,8 @@ public class FileUtil
             }
             File file = new File(dir, fileName);
 
-            OutputStream os = new FileOutputStream(file);
             URLConnection conn = srcURL.openConnection();
             int total = conn.getContentLength();
-            InputStream is = conn.getInputStream();
 
             if (total > 0)
             {
@@ -67,16 +65,17 @@ public class FileUtil
             {
                 out.println("Downloading " + fileName + ".");
             }
-            byte[] buffer = new byte[4096];
-            int count = 0;
-            for (int len = is.read(buffer); len > 0; len = is.read(buffer))
+            try (InputStream is = conn.getInputStream();
+                 OutputStream os = new FileOutputStream(file))
             {
-                count += len;
-                os.write(buffer, 0, len);
+                byte[] buffer = new byte[4096];
+                int count = 0;
+                for (int len = is.read(buffer); len > 0; len = is.read(buffer))
+                {
+                    count += len;
+                    os.write(buffer, 0, len);
+                }
             }
-
-            os.close();
-            is.close();
 
             if (extract)
             {
@@ -171,13 +170,14 @@ public class FileUtil
                 + targetDir);
         }
 
-        BufferedOutputStream bos = new BufferedOutputStream(
-            new FileOutputStream(new File(targetDir, destName)));
-        int count = 0;
-        while ((count = is.read(buffer)) > 0)
+        try (BufferedOutputStream bos = new BufferedOutputStream(
+            new FileOutputStream(new File(targetDir, destName))))
         {
-            bos.write(buffer, 0, count);
+            int count = 0;
+            while ((count = is.read(buffer)) > 0)
+            {
+                bos.write(buffer, 0, count);
+            }
         }
-        bos.close();
     }
 }
