@@ -149,6 +149,65 @@ password=$[secret:db.password]
 
 The content of `etc/db.password` will by used as value for `password` property.
 
+===== Encrypted values
+
+A configuration value can be stored encrypted in the configuration file, and decrypted only when the configuration is
+given to the bundle using it.
+
+First, create the key:
+
+----
+karaf@root()> config:key-create
+Key created in /opt/apache-karaf/etc/encryption.key
+----
+
+Then, set the encrypted value. Without a value on the command line, the command asks for it, so that it is not kept in the
+shell history:
+
+----
+karaf@root()> config:property-set -p my.config --encrypt password
+Value: ********
+----
+
+`config:encrypt` displays the encrypted value instead, to copy it into a configuration file:
+
+----
+karaf@root()> config:encrypt
+Value: ********
+$[enc:fcb0d791:ndw28JEBahEMCgfseC1DGxxIIhx-4yyDBzqRZwV6CJY96cFrDtw]
+----
+
+----
+user=my-user
+password=$[enc:fcb0d791:ndw28JEBahEMCgfseC1DGxxIIhx-4yyDBzqRZwV6CJY96cFrDtw]
+----
+
+An encrypted value can also be a part of a longer value, or an element of an array. It works in both `.cfg` and `.cfg.json` files.
+
+The values are encrypted with AES-256-GCM. By default, the key file is `etc/encryption.key`, created so that only the user running
+Apache Karaf can read it. Anyone who can read both the key file and the configuration files can decrypt the values, so in
+production, move the key file out of the `etc` folder, and don't keep it with the backups of the configuration. The location of the key
+file is set with the `karaf.config.encryption.key` system property (for example in `etc/system.properties`), or
+the `KARAF_CONFIG_ENCRYPTION_KEY` environment variable:
+
+----
+karaf.config.encryption.key=/run/secrets/karaf.key
+----
+
+`config:key-create --rotate` adds a new key to the file. The new values are encrypted with it, and the previous keys are only used to
+decrypt the existing values. Once all the values have been set again, the previous keys can be removed from the file: there is one
+key per line, and the first one is the current key.
+
+If a value can't be decrypted, for example because the key is missing, an error is logged and the bundle gets the encrypted value.
+
+[NOTE]
+====
+Only the configurations managed by the ConfigAdmin service are decrypted. The other files, like `etc/config.properties`, `etc/system.properties` or
+`etc/users.properties`, don't support encrypted values. A bundle also gets the encrypted value if it reads the
+configuration with `Configuration.getProperties()` instead of `Configuration.getProcessedProperties()`.
+Static distributions, which use a read-only ConfigAdmin service, don't support encrypted values.
+====
+
 ===== Environment variables
 
 Exactly the same as `${env:USER}`, you can use `$[env:USER]` syntax in a property:
@@ -279,6 +338,9 @@ Properties:
 ...
 ----
 
+The values are displayed as they are stored: the encrypted values are not decrypted, the references such as `$[secret:db.password]` are not
+replaced, and the values overridden with environment variables or system properties are not displayed.
+
 The `query` argument accepts a query using a LDAP syntax.
 
 For instance, you can display details on one specific configuration using the following filter:
@@ -367,6 +429,8 @@ Properties:
 ====
 Using the `pid` option, you bypass the configuration commit and rollback mechanism.
 ====
+
+With the `-e` (or `--encrypt`) option, the value is encrypted, see <<_encrypted_values,Encrypted values>>.
 
 ===== `config:property-append`
 
@@ -529,6 +593,16 @@ size    | Size    | int    | 500                                                
 pattern | Pattern | String | %d{ABSOLUTE} | %-5.5p | %-16.16t | %-32.32c{1} | %-32.32C %4L | %m%n | Pattern used to display log entries
 ---- 
 
+===== `config:key-create`
+
+The `config:key-create` command creates the key used to encrypt configuration values, see <<_encrypted_values,Encrypted values>>. It never replaces an existing
+key file. With the `--rotate` option, it adds a new key to the existing file.
+
+===== `config:encrypt`
+
+The `config:encrypt` command encrypts a value and displays the result, to use it in a configuration file. Without a value
+on the command line, the command asks for it.
+
 ==== JMX ConfigMBean
 
 On the JMX layer, you have a MBean dedicated to the management of the configurations: the ConfigMBean.
@@ -541,7 +615,7 @@ The `Configs` attribute is a list of all configuration PIDs.
 
 ===== Operations
 
-* `listProperties(pid)` returns the list of properties (property=value formatted) for the configuration `pid`.
+* `listProperties(pid)` returns the list of properties (property=value formatted) for the configuration `pid`. The values are the stored ones, as displayed by `config:list`.
 * `deleteProperty(pid, property)` deletes the `property` from the configuration `pid`.
 * `appendProperty(pid, property, value)` appends `value` at the end of the value of the `property` of the configuration `pid`.
 * `setProperty(pid, property, value)` sets `value` for the value of the `property` of the configuration `pid`.

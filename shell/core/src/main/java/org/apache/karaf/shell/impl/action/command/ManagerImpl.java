@@ -120,7 +120,7 @@ public class ManagerImpl implements Manager {
                         try {
                             Configuration configuration = configAdmin.getConfiguration(cfg.pid(), "?");
                             if (configuration != null) {
-                                Dictionary<String, Object> dict = configuration.getProperties();
+                                Dictionary<String, Object> dict = configuration.getProcessedProperties(null);
                                 if (dict != null) {
                                     Enumeration<String> keys = dict.keys();
                                     while (keys.hasMoreElements()) {

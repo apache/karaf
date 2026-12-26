@@ -81,7 +81,7 @@ public class ManagerImplConfigTest {
         props.put("key2", 42);
 
         Configuration configuration = createMock(Configuration.class);
-        expect(configuration.getProperties()).andReturn(props);
+        expect(configuration.getProcessedProperties(null)).andReturn(props);
         replay(configuration);
 
         ConfigurationAdmin configAdmin = createMock(ConfigurationAdmin.class);
@@ -106,7 +106,7 @@ public class ManagerImplConfigTest {
     @Test
     public void testConfigInjectionWithNullProperties() throws Exception {
         Configuration configuration = createMock(Configuration.class);
-        expect(configuration.getProperties()).andReturn(null);
+        expect(configuration.getProcessedProperties(null)).andReturn(null);
         replay(configuration);
 
         ConfigurationAdmin configAdmin = createMock(ConfigurationAdmin.class);
@@ -151,11 +151,11 @@ public class ManagerImplConfigTest {
         props2.put("timeout", 30000L);
 
         Configuration config1 = createMock(Configuration.class);
-        expect(config1.getProperties()).andReturn(props1);
+        expect(config1.getProcessedProperties(null)).andReturn(props1);
         replay(config1);
 
         Configuration config2 = createMock(Configuration.class);
-        expect(config2.getProperties()).andReturn(props2);
+        expect(config2.getProcessedProperties(null)).andReturn(props2);
         replay(config2);
 
         ConfigurationAdmin configAdmin = createMock(ConfigurationAdmin.class);
@@ -208,7 +208,7 @@ public class ManagerImplConfigTest {
         props.put("key", "value");
 
         Configuration configuration = createMock(Configuration.class);
-        expect(configuration.getProperties()).andReturn(props);
+        expect(configuration.getProcessedProperties(null)).andReturn(props);
         replay(configuration);
 
         ConfigurationAdmin configAdmin = createMock(ConfigurationAdmin.class);

@@ -163,7 +163,7 @@ public class BaseActivator implements BundleActivator, Runnable, ThreadFactory {
         ConfigurationAdmin configurationAdmin = getTrackedService(ConfigurationAdmin.class);
         if (configurationAdmin != null) {
             Configuration configuration = configurationAdmin.getConfiguration(configId);
-            Dictionary<String, Object> properties = (configuration == null) ? null : configuration.getProperties();
+            Dictionary<String, Object> properties = (configuration == null) ? null : configuration.getProcessedProperties(null);
 
             if (properties != null) {
                 this.configuration = properties;

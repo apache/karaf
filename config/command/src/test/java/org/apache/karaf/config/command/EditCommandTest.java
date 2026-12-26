@@ -59,7 +59,7 @@ public class EditCommandTest extends TestCase {
         
         // the ConfigAdmin service returns a Dictionary for an existing PID
         Dictionary<String, Object> props = new Hashtable<>();
-        expect(config.getProcessedProperties(null)).andReturn(props);
+        expect(config.getProperties()).andReturn(props);
         replay(config);
         
         command.pid = PID; 
@@ -78,7 +78,7 @@ public class EditCommandTest extends TestCase {
         replay(admin);
         
         // the ConfigAdmin service does not return a Dictionary for a new PID
-        expect(config.getProcessedProperties(null)).andReturn(null);
+        expect(config.getProperties()).andReturn(null);
         replay(config);
         
         command.pid = PID; 
