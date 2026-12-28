@@ -506,8 +506,9 @@ By default, Apache Karaf defines the following commands ACLs:
  chosen by the caller, which includes the Karaf installation (for instance the `deploy` folder), it is restricted to the `admin` role like `feature:install`.
  The other `feature:*` commands can be executed by any user.
 * `etc/org.apache.karaf.command.acl.jaas.cfg` configuration file defines the ACL for `jaas:*` commands.
- Only the users with `admin` role can execute `jaas:update` command. The other `jaas:*` commands can be executed by any
- user.
+ Only the users with `admin` role can execute the `jaas:update` command. `jaas:realm-add` and `jaas:module-add` are restricted to the `admin` role too:
+ unlike the user, group and role commands, which queue their changes until `jaas:update`, they change the registered realms at once.
+ The other `jaas:*` commands can be executed by any user.
 * `etc/org.apache.karaf.command.acl.kar.cfg` configuration file defines the ACL for `kar:*` commands.
  Only the users with `admin` role can execute `kar:install` and `kar:uninstall` commands. The other `kar:*` commands
  can be executed by any user.
