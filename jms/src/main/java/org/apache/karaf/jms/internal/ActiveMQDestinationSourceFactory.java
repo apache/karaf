@@ -61,8 +61,7 @@ class ActiveMQDestinationSourceFactory implements DestinationSource.Factory {
                 }
             }
 
-            // Use reflection to get names since ActiveMQ destinations implement
-            // javax.jms.Queue/Topic, not jakarta.jms.Queue/Topic
+            // Use reflection to get names, the ActiveMQ classes are not available here
             String nameMethod = type == DestinationSource.DestinationType.Queue ? "getQueueName" : "getTopicName";
             List<String> names = new ArrayList<>();
             for (Object dest : destinations) {
