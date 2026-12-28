@@ -26,12 +26,14 @@ import org.junit.Test;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertThrows;
+import static org.junit.Assert.assertTrue;
 
 public class PropSetCommandTest {
 
     private final TypedProperties props = new TypedProperties();
     private final PropSetCommand command = new PropSetCommand();
     private String typed;
+    private boolean headless;
 
     @Before
     public void setUp() {
@@ -56,6 +58,9 @@ public class PropSetCommandTest {
             @Override
             public String readLine(String prompt, Character mask) {
                 assertEquals(Character.valueOf('*'), mask);
+                if (headless) {
+                    throw new UnsupportedOperationException();
+                }
                 return typed;
             }
         };
@@ -86,6 +91,15 @@ public class PropSetCommandTest {
         assertEquals("$[enc:5]", props.get("password"));
         typed = null;
         assertThrows(CommandException.class, command::execute);
+    }
+
+    @Test
+    public void valueIsRequiredWithoutTerminal() {
+        command.encrypt = true;
+        headless = true;
+        CommandException e = assertThrows(CommandException.class, command::execute);
+        assertTrue(e.getMessage(), e.getMessage().contains("give it as an argument"));
+        assertEquals(0, props.size());
     }
 
     @Test

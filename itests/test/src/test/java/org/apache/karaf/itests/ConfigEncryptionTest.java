@@ -151,16 +151,21 @@ public class ConfigEncryptionTest extends BaseTest {
     }
 
     @Test
-    public void commandsRequireAdmin() throws Exception {
-        for (String command : new String[] { "config:key-create --rotate", "config:encrypt mysecret" }) {
-            String output;
-            try {
-                output = executeCommand(command, MANAGER);
-            } catch (Exception e) {
-                output = "";
-            }
-            assertFalse(output, output.contains("$[enc:") || output.contains("New key added"));
+    public void commandRoles() throws Exception {
+        RolePrincipal viewer = new RolePrincipal("viewer");
+        assertEncrypted(executeCommand("config:encrypt mysecret", MANAGER));
+        assertRejected("config:encrypt mysecret", viewer);
+        assertRejected("config:key-create --rotate", MANAGER);
+    }
+
+    private void assertRejected(String command, RolePrincipal role) {
+        String output;
+        try {
+            output = executeCommand(command, role);
+        } catch (Exception e) {
+            output = "";
         }
+        assertFalse(output, output.contains("$[enc:") || output.contains("New key added"));
     }
 
     private String encrypt(String value) throws Exception {

@@ -52,8 +52,8 @@ import org.apache.karaf.config.core.ConfigEncryption;
  */
 public class ConfigEncryptionImpl implements ConfigEncryption {
 
-    public static final String KEY_FILE_SYS_PROP = "karaf.config.encryption.key";
-    public static final String KEY_FILE_ENV_VAR = "KARAF_CONFIG_ENCRYPTION_KEY";
+    public static final String KEY_FILE_SYS_PROP = "karaf.config.encryption.key.file";
+    public static final String KEY_FILE_ENV_VAR = "KARAF_CONFIG_ENCRYPTION_KEY_FILE";
     public static final String DEFAULT_KEY_FILE = "encryption.key";
 
     private static final Pattern ENCRYPTED = Pattern.compile("\\$\\[enc:([^\\]]*)\\]");

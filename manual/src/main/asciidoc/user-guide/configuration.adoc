@@ -185,13 +185,13 @@ password=$[enc:fcb0d791:ndw28JEBahEMCgfseC1DGxxIIhx-4yyDBzqRZwV6CJY96cFrDtw]
 An encrypted value can also be a part of a longer value, or an element of an array. It works in both `.cfg` and `.cfg.json` files.
 
 The values are encrypted with AES-256-GCM. By default, the key file is `etc/encryption.key`, created so that only the user running
-Apache Karaf can read it. Anyone who can read both the key file and the configuration files can decrypt the values, so in
+Apache Karaf can read it. On Windows, the file gets the permissions of its folder instead, so restrict them. Anyone who can read both the key file and the configuration files can decrypt the values, so in
 production, move the key file out of the `etc` folder, and don't keep it with the backups of the configuration. The location of the key
-file is set with the `karaf.config.encryption.key` system property (for example in `etc/system.properties`), or
-the `KARAF_CONFIG_ENCRYPTION_KEY` environment variable:
+file is set with the `karaf.config.encryption.key.file` system property (for example in `etc/system.properties`), or
+the `KARAF_CONFIG_ENCRYPTION_KEY_FILE` environment variable:
 
 ----
-karaf.config.encryption.key=/run/secrets/karaf.key
+karaf.config.encryption.key.file=/run/secrets/karaf.key
 ----
 
 `config:key-create --rotate` adds a new key to the file. The new values are encrypted with it, and the previous keys are only used to
@@ -199,6 +199,9 @@ decrypt the existing values. Once all the values have been set again, the previo
 key per line, and the first one is the current key.
 
 If a value can't be decrypted, for example because the key is missing, an error is logged and the bundle gets the encrypted value.
+
+A bundle started before the `org.apache.karaf.config.core` bundle (start level 11), such as Pax Logging or Pax URL, may get the
+encrypted value at startup, until its configuration is updated.
 
 [NOTE]
 ====

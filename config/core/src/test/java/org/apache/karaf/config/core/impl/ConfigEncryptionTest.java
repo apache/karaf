@@ -41,6 +41,7 @@ import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assume.assumeNoException;
 import static org.junit.Assume.assumeNotNull;
 
 public class ConfigEncryptionTest {
@@ -136,7 +137,13 @@ public class ConfigEncryptionTest {
         encryption.createKey();
         String content = Files.readString(keyFile);
         // a file with several links can't be replaced
-        Files.createLink(folder.getRoot().toPath().resolve("link"), keyFile);
+        try {
+            Files.createLink(folder.getRoot().toPath().resolve("link"), keyFile);
+            // Java gives the number of links of a file on Unix only: on Windows, the file is replaced
+            Files.getAttribute(keyFile, "unix:nlink");
+        } catch (IOException | UnsupportedOperationException e) {
+            assumeNoException(e);
+        }
         assertThrows(IOException.class, encryption::rotateKey);
         assertEquals(content, Files.readString(keyFile));
     }

@@ -704,7 +704,7 @@ edit = manager
 edit[/.*jmx[.]acl.*/] = admin
 edit[/.*org[.]apache[.]karaf[.]command[.]acl[.].+/] = admin
 edit[/.*org[.]apache[.]karaf[.]service[.]acl[.].+/] = admin
-encrypt = admin
+encrypt = manager
 #
 # 'install' writes an arbitrary file (fetched from a URL) into ${karaf.etc}, which
 # includes the users, keys and *.acl.* configuration files. It is restricted to

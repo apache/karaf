@@ -45,7 +45,12 @@ public class EncryptCommand implements Action {
     }
 
     static String readValue(Session session) throws Exception {
-        String value = session.readLine("Value: ", '*');
+        String value;
+        try {
+            value = session.readLine("Value: ", '*');
+        } catch (UnsupportedOperationException e) {
+            throw new CommandException("No terminal to ask for the value: give it as an argument");
+        }
         if (value == null) {
             throw new CommandException("No value to encrypt");
         }
