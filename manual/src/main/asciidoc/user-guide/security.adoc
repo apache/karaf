@@ -486,6 +486,7 @@ By default, Apache Karaf defines the following commands ACLs:
 * `etc/org.apache.karaf.command.acl.bundle.cfg` configuration file defines the ACL for `bundle:*` commands.
  This ACL limits the execution of `bundle:*` commands for system bundles only to the users with `admin` role, whereas
  `bundle:*` commands for non-system bundles can be executed by the users with `manager` role.
+ Executing `bundle:dynamic-import` requires the `manager` role, as it updates and refreshes the bundle.
 * `etc/org.apache.karaf.command.acl.config.cfg` configuration file defines the ACL for `config:*` commands.
  This ACL limits the execution of `config:*` commands with `jmx.acl.*`, `org.apache.karaf.command.acl.*`, and
  `org.apache.karaf.service.acl.*` configuration PID to the users with `admin` role. For the other configuration PID,
