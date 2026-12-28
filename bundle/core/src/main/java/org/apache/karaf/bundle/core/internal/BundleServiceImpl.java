@@ -17,6 +17,8 @@
 package org.apache.karaf.bundle.core.internal;
 
 import java.net.URL;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -27,6 +29,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.regex.Pattern;
 
 import org.apache.karaf.bundle.core.BundleInfo;
 import org.apache.karaf.bundle.core.BundleService;
@@ -59,6 +62,13 @@ public class BundleServiceImpl implements BundleService {
      * The header key where we store the active wires when we enable DynamicImport=*
      */
     private static final String ORIGINAL_WIRES = "Original-Wires";
+
+    /**
+     * What a package argument of {@link #setDynamicImports(Bundle, List)} may contain: package names,
+     * wildcards, attributes and quoted version ranges. The value goes into a wrap: URL, so anything else
+     * is refused.
+     */
+    private static final Pattern DYNAMIC_IMPORT_PACKAGE = Pattern.compile("[\\p{L}\\p{N}_.*,;:=\"\\[\\]() -]+");
 
     private final BundleContext bundleContext;
     private final List<BundleStateService> stateServices = new CopyOnWriteArrayList<>();
@@ -229,25 +239,42 @@ public class BundleServiceImpl implements BundleService {
         if (packages == null || packages.isEmpty()) {
             disableDynamicImports(bundle);
         } else {
+            for (String pkg : packages) {
+                checkDynamicImportPackage(pkg);
+            }
             enableDynamicImports(bundle, String.join(",", packages));
         }
+    }
+
+    static void checkDynamicImportPackage(String pkg) {
+        if (pkg == null || !DYNAMIC_IMPORT_PACKAGE.matcher(pkg).matches()) {
+            throw new IllegalArgumentException("Invalid dynamic import package: " + pkg);
+        }
+    }
+
+    /*
+     * Build the wrap: URL that adds the DynamicImport-Package header to the bundle. pax-url-wrap splits
+     * the instructions on '&' and URL decodes each value, so each value is URL encoded.
+     */
+    static String getDynamicImportLocation(String location, String packages, String originalWires) {
+        return String.format("wrap:%s$" +
+                        "Bundle-UpdateLocation=%s&" +
+                        "DynamicImport-Package=%s&" +
+                        "%s=%s&" +
+                        "overwrite=merge",
+                        location,
+                        URLEncoder.encode(location, StandardCharsets.UTF_8),
+                        URLEncoder.encode(packages, StandardCharsets.UTF_8),
+                        ORIGINAL_WIRES,
+                        URLEncoder.encode(originalWires, StandardCharsets.UTF_8));
     }
 
     /*
      * Enable DynamicImport=* on the bundle
      */
     private void enableDynamicImports(Bundle bundle, String packageString) {
-        String location =
-                String.format("wrap:%s$" +
-                        "Bundle-UpdateLocation=%s&" +
-                        "DynamicImport-Package=%s&" +
-                        "%s=%s&" +
-                        "overwrite=merge",
-                        bundle.getLocation(),
-                        bundle.getLocation(),
-                        packageString,
-                        ORIGINAL_WIRES,
-                        explode(getWiredBundles(bundle).keySet()));
+        String location = getDynamicImportLocation(bundle.getLocation(), packageString,
+                explode(getWiredBundles(bundle).keySet()));
         LOG.debug(format("Updating %s with URL %s", bundle, location));
 
         try {

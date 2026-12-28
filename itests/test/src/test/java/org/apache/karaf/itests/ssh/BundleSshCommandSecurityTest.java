@@ -76,5 +76,9 @@ public class BundleSshCommandSecurityTest extends SshCommandTestBase {
         assertCommand(vieweruser, "bundle:install xyz", Result.NOT_FOUND);
         assertCommand(manageruser, "bundle:install xyz", Result.NOT_FOUND);
         assertCommand("karaf", "bundle:install xyz", Result.OK);
+
+        assertCommand(vieweruser, "bundle:dynamic-import 999", Result.NOT_FOUND);
+        assertCommand(manageruser, "bundle:dynamic-import 999", Result.OK);
+        assertCommand("karaf", "bundle:dynamic-import 999", Result.OK);
     }
 }
