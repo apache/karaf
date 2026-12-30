@@ -30,6 +30,7 @@ import java.util.HashSet;
 import java.util.Hashtable;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.TimeUnit;
 
 import org.apache.felix.resolver.ResolverImpl;
 import org.apache.karaf.features.Feature;
@@ -433,6 +434,46 @@ public class FeaturesServiceImplTest extends AbstractFeaturesServiceTest {
         assertFalse(featureService.isInstalled(invalid));
         assertEquals(1, featureService.listInstalledFeatures().length);
         assertEquals(1, featureService.listRequiredFeatures().length);
+        EasyMock.verify(installSupport);
+    }
+
+    @Test
+    public void testUninstallAfterInstallDuringDeployment() throws Exception {
+        Bundle bundle = EasyMock.niceMock(Bundle.class);
+        BundleStartLevel bundleStartLevel = EasyMock.niceMock(BundleStartLevel.class);
+        BundleRevision bundleRevision = EasyMock.niceMock(BundleRevision.class);
+
+        FeaturesServiceConfig cfg = new FeaturesServiceConfig();
+        BundleInstallSupport installSupport = EasyMock.niceMock(BundleInstallSupport.class);
+        FrameworkInfo dummyInfo = new FrameworkInfo();
+        expect(installSupport.getInfo()).andReturn(dummyInfo).atLeastOnce();
+        expect(installSupport.installBundle(EasyMock.eq("root"), EasyMock.eq("a100"), anyObject())).andAnswer(() -> {
+            dummyInfo.bundles.put(1L, bundle);
+            return bundle;
+        });
+        installSupport.uninstall(bundle);
+        expectLastCall();
+        expectBundleA(bundle, bundleStartLevel, bundleRevision);
+        EasyMock.replay(installSupport, bundle, bundleStartLevel, bundleRevision);
+        FeaturesService featureService = new FeaturesServiceImpl(new Storage(), null, null, this.resolver,
+                installSupport, null, cfg) {
+            @Override
+            protected DownloadManager createDownloadManager() {
+                return new TestDownloadManager(FeaturesServiceImplTest.class, "data1");
+            }
+        };
+
+        URI uri = createTempRepo("<features name='test' xmlns='http://karaf.apache.org/xmlns/features/v1.0.0'>"
+                + "  <feature name='f' version='1.0'><bundle>a100</bundle></feature>"
+                + "  <feature name='g' version='1.0'/>"
+                + "</features>");
+        featureService.addRepository(uri);
+        InstallDuringDeployment listener = new InstallDuringDeployment(featureService, "g");
+        featureService.registerListener(listener);
+        featureService.installFeature("f");
+        assertTrue(listener.finished.await(30, TimeUnit.SECONDS));
+
+        featureService.uninstallFeature("f");
         EasyMock.verify(installSupport);
     }
 
