@@ -17,9 +17,12 @@
 package org.apache.karaf.config.core.impl.osgi;
 
 import org.apache.felix.fileinstall.ArtifactInstaller;
+import org.apache.karaf.config.core.ConfigEncryption;
 import org.apache.karaf.config.core.ConfigRepository;
+import org.apache.karaf.config.core.impl.ConfigEncryptionImpl;
 import org.apache.karaf.config.core.impl.ConfigMBeanImpl;
 import org.apache.karaf.config.core.impl.ConfigRepositoryImpl;
+import org.apache.karaf.config.core.impl.EncryptionConfigurationPlugin;
 import org.apache.karaf.config.core.impl.JsonConfigInstaller;
 import org.apache.karaf.config.core.impl.KarafConfigurationPlugin;
 import org.apache.karaf.util.tracker.BaseActivator;
@@ -37,6 +40,7 @@ import java.util.Hashtable;
         requires = @RequireService(ConfigurationAdmin.class),
         provides = {
                 @ProvideService(ConfigRepository.class),
+                @ProvideService(ConfigEncryption.class),
                 @ProvideService(ConfigurationPlugin.class),
                 @ProvideService(ArtifactInstaller.class),
                 @ProvideService(ConfigurationListener.class)
@@ -58,6 +62,14 @@ public class Activator extends BaseActivator {
         serviceProps.put(ConfigurationPlugin.CM_RANKING, KarafConfigurationPlugin.PLUGIN_RANKING);
         serviceProps.put("config.plugin.id", KarafConfigurationPlugin.PLUGIN_ID);
         register(ConfigurationPlugin.class, karafConfigurationPlugin, serviceProps);
+
+        ConfigEncryptionImpl configEncryption = new ConfigEncryptionImpl();
+        register(ConfigEncryption.class, configEncryption);
+
+        Dictionary<String, Object> encryptionProps = new Hashtable<>();
+        encryptionProps.put(ConfigurationPlugin.CM_RANKING, EncryptionConfigurationPlugin.PLUGIN_RANKING);
+        encryptionProps.put("config.plugin.id", EncryptionConfigurationPlugin.PLUGIN_ID);
+        register(ConfigurationPlugin.class, new EncryptionConfigurationPlugin(configEncryption), encryptionProps);
 
         JsonConfigInstaller jsonConfigInstaller = new JsonConfigInstaller(configurationAdmin);
         register(new Class[]{ ArtifactInstaller.class, ConfigurationListener.class }, jsonConfigInstaller);

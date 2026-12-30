@@ -91,6 +91,12 @@
             <artifactId>org.apache.felix.resolver</artifactId>
             <scope>provided</scope>
         </dependency>
+        <!-- before jakarta.json-api, so that the tests use its JSON provider -->
+        <dependency>
+            <groupId>org.apache.sling</groupId>
+            <artifactId>org.apache.sling.commons.johnzon</artifactId>
+            <scope>test</scope>
+        </dependency>
         <dependency>
             <groupId>org.apache.felix</groupId>
             <artifactId>org.apache.felix.cm.json</artifactId>
@@ -134,6 +140,11 @@
             <artifactId>jakarta.activation-api</artifactId>
         </dependency>
 
+        <dependency>
+            <groupId>org.osgi</groupId>
+            <artifactId>org.osgi.util.converter</artifactId>
+            <scope>test</scope>
+        </dependency>
         <dependency>
             <groupId>org.slf4j</groupId>
             <artifactId>slf4j-reload4j</artifactId>

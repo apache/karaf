@@ -81,7 +81,7 @@ public class ConfigRepositoryImplContainmentTest {
         ConfigurationAdmin admin = createMock(ConfigurationAdmin.class);
         Configuration config = createMock(Configuration.class);
         expect(admin.getConfiguration(pid, "?")).andReturn(config).anyTimes();
-        expect(config.getProcessedProperties(anyObject())).andReturn(new Hashtable<>()).anyTimes();
+        expect(config.getProperties()).andReturn(new Hashtable<>()).anyTimes();
         expect(config.getPid()).andReturn(pid).anyTimes();
         expect(config.getFactoryPid()).andReturn(null).anyTimes();
         config.update(anyObject());
@@ -267,7 +267,6 @@ public class ConfigRepositoryImplContainmentTest {
         Hashtable<String, Object> stored = new Hashtable<>();
         stored.put(FILEINSTALL_FILE_NAME, storedFile.toUri().toString());
         expect(admin.getConfiguration(pid, "?")).andReturn(config).anyTimes();
-        expect(config.getProcessedProperties(anyObject())).andReturn(stored).anyTimes();
         expect(config.getProperties()).andReturn(stored).anyTimes();
         expect(config.getPid()).andReturn(pid).anyTimes();
         expect(config.getFactoryPid()).andReturn(null).anyTimes();

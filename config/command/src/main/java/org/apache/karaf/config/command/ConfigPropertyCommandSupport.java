@@ -50,8 +50,9 @@ public abstract class ConfigPropertyCommandSupport extends ConfigCommandSupport 
      * Perform an action on the properties.
      *
      * @param props the dictionary where to apply the action.
+     * @throws Exception in case of failure.
      */
-    protected abstract void propertyAction(TypedProperties props);
+    protected abstract void propertyAction(TypedProperties props) throws Exception;
 
     /**
      * Check if the configuration requires to be updated.

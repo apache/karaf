@@ -21,6 +21,7 @@ import java.net.MalformedURLException;
 import java.net.URI;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
 import java.util.*;
@@ -152,7 +153,7 @@ public class FeatureConfigInstaller {
                 }
             } else if (config.isAppend()) {
                 boolean update = false;
-                Dictionary<String, Object> p = cfg.getProcessedProperties(null);
+                Dictionary<String, Object> p = cfg.getProperties();
                 for (String key : properties.keySet()) {
                     if (p.get(key) == null) {
                         p.put(key, properties.get(key));
@@ -326,18 +327,7 @@ public class FeatureConfigInstaller {
         if (storage != null && configCfgStore) {
             File cfgFile = getConfigFile(cid, jsonFormat);
             if (!cfgFile.exists()) {
-                File tmpCfgFile = File.createTempFile(cfgFile.getName(), ".tmp", cfgFile.getParentFile());
-                if (jsonFormat) {
-                    Configurations.buildWriter().build(new FileWriter(tmpCfgFile)).writeConfiguration(convertToDict(props));
-                } else {
-                    props.save(tmpCfgFile);
-                }
-try {
-                    Files.move(tmpCfgFile.toPath(), cfgFile.toPath(),
-                            StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-                } catch (java.nio.file.AtomicMoveNotSupportedException e) {
-                    Files.move(tmpCfgFile.toPath(), cfgFile.toPath(), StandardCopyOption.REPLACE_EXISTING);
-                }
+                writeConfigFile(props, cfgFile, jsonFormat);
             } else {
                 updateExistingConfig(props, append, cfgFile, jsonFormat);
             }
@@ -376,7 +366,10 @@ try {
     private void updateExistingConfig(TypedProperties props, boolean append, File cfgFile, boolean jsonFormat) throws IOException {
         TypedProperties properties = new TypedProperties();
         if (jsonFormat) {
-            properties = convertToTypedProperties(Configurations.buildReader().build(new FileReader(cfgFile)).readConfiguration());
+            // the reader is not closed by the configuration reader
+            try (FileReader reader = new FileReader(cfgFile)) {
+                properties = convertToTypedProperties(Configurations.buildReader().build(reader).readConfiguration());
+            }
         } else {
             properties.load(cfgFile);
         }
@@ -407,19 +400,36 @@ try {
             }
         }
         storage.mkdirs();
-        // write to a temporary file and rename it to the target file so that a concurrent writer
-        // (e.g. fileinstall persisting the configuration update on the CM Event Dispatcher thread)
-        // never observes a partially written / corrupted cfg file
+        writeConfigFile(properties, cfgFile, jsonFormat);
+    }
+
+    /**
+     * Write to a temporary file and rename it to the target file so that a concurrent writer
+     * (e.g. fileinstall persisting the configuration update on the CM Event Dispatcher thread)
+     * never observes a partially written / corrupted cfg file.
+     */
+    static void writeConfigFile(TypedProperties properties, File cfgFile, boolean jsonFormat) throws IOException {
         File tmpCfgFile = File.createTempFile(cfgFile.getName(), ".tmp", cfgFile.getParentFile());
-        if (jsonFormat) {
-            Configurations.buildWriter().build(new FileWriter(tmpCfgFile)).writeConfiguration(new Hashtable(properties));
-        } else {
-            properties.save(tmpCfgFile);
+        try {
+            if (jsonFormat) {
+                try (FileWriter writer = new FileWriter(tmpCfgFile)) {
+                    Configurations.buildWriter().build(writer).writeConfiguration(convertToDict(properties));
+                }
+            } else {
+                properties.save(tmpCfgFile);
+            }
+            // File.renameTo() silently fails on Windows when the destination already exists,
+            // so use Files.move() with REPLACE_EXISTING to get a working atomic replace on every OS
+            try {
+                Files.move(tmpCfgFile.toPath(), cfgFile.toPath(),
+                        StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            } catch (AtomicMoveNotSupportedException e) {
+                Files.move(tmpCfgFile.toPath(), cfgFile.toPath(), StandardCopyOption.REPLACE_EXISTING);
+            }
+        } finally {
+            // only there if the write or the move failed
+            Files.deleteIfExists(tmpCfgFile.toPath());
         }
-        // File.renameTo() silently fails on Windows when the destination already exists,
-        // so use Files.move() with REPLACE_EXISTING to get a working atomic replace on every OS
-        Files.move(tmpCfgFile.toPath(), cfgFile.toPath(),
-                StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
     }
 
     private boolean isInternalKey(String key) {

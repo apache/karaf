@@ -142,6 +142,13 @@ public class ConfigRepositoryImplWriteBackTest {
     }
 
     @Test
+    public void editingAConfigurationWithoutFileUsesTheStoredValues() throws Exception {
+        TypedProperties props = repository(etc.resolve("missing.cfg"), stored(), Capture.newInstance()).getConfig(PID);
+        assertEquals("data1", props.get("test1"));
+        assertEquals("data2", props.get("test2"));
+    }
+
+    @Test
     public void editingAnIncompleteFileOnlyTakesTheMissingProperties() throws Exception {
         Path file = Files.write(etc.resolve(PID + ".cfg"), "test1 = ${karaf.etc}/data\n".getBytes(UTF_8));
         TypedProperties props = repository(file, stored(), Capture.newInstance()).getConfig(PID);

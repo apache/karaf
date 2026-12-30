@@ -20,6 +20,7 @@ import org.osgi.service.cm.Configuration;
 import org.osgi.service.cm.ConfigurationAdmin;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Paths;
@@ -52,7 +53,9 @@ public class FelixFileInstallFilenameTest extends TestCase {
         replay(admin);
 
         Properties properties = new Properties();
-        properties.load(Files.newInputStream(Paths.get(CFG_TEST_FILE)));
+        try (InputStream in = Files.newInputStream(Paths.get(CFG_TEST_FILE))) {
+            properties.load(in);
+        }
 
         Dictionary<String, Object> dictionary = new Hashtable<>();
         for (Map.Entry<Object, Object> entry : properties.entrySet()) {
@@ -60,9 +63,7 @@ public class FelixFileInstallFilenameTest extends TestCase {
         }
         dictionary.put(FILE_INSTALL_FILENAME, CFG_TEST_FILE_URI);
 
-        expect(config.getProcessedProperties(null))
-                .andReturn(dictionary);
-        expect(config.getProperties()).andReturn(dictionary);
+        expect(config.getProperties()).andReturn(dictionary).times(2);
         replay(config);
     }
 
