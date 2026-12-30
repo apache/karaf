@@ -34,6 +34,7 @@ import java.rmi.server.RMIServerSocketFactory;
 import java.security.GeneralSecurityException;
 import java.security.Security;
 import java.util.Enumeration;
+import java.util.Locale;
 import java.util.Map;
 
 import javax.management.JMException;
@@ -187,7 +188,7 @@ public class ConnectorServerFactory {
     }
 
     public String getAuthenticatorType() {
-        return this.authenticatorType.name().toLowerCase();
+        return this.authenticatorType.name().toLowerCase(Locale.ROOT);
     }
 
     /**
@@ -196,7 +197,7 @@ public class ConnectorServerFactory {
      * @param value The authenticator type: "none", "password", "certificate".
      */
     public void setAuthenticatorType(String value) {
-        this.authenticatorType = AuthenticatorType.valueOf(value.toUpperCase());
+        this.authenticatorType = AuthenticatorType.valueOf(value.toUpperCase(Locale.ROOT));
     }
 
     /**
