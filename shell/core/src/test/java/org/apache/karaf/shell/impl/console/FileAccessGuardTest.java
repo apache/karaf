@@ -25,13 +25,16 @@ import static org.junit.Assert.assertTrue;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.IOException;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.Properties;
 
 import org.apache.felix.gogo.runtime.threadio.ThreadIOImpl;
 import org.apache.felix.service.command.CommandSession;
@@ -206,6 +209,101 @@ public class FileAccessGuardTest {
         String output = execute("cd " + arg(sub) + " ; cat ../secret.txt ; head ../sub/../secret.txt");
         assertTrue(output, output.contains(SECRET));
         assertEquals(List.of("cd " + uri(sub), "cat " + uri(secret), "head " + uri(secret)), checked);
+    }
+
+    // Runs command in a console session, whose terminal reads keys as the console reads the keys the user types.
+    // Gogo starts the pager of less, because its output isn't redirected. keys must end with q, which quits it.
+    private String less(String command, String keys) throws IOException {
+        // A console session reads etc/org.apache.karaf.shell.cfg and the history file
+        Properties previousProperties = (Properties) System.getProperties().clone();
+        System.setProperty("karaf.etc", tmp.newFolder().getPath());
+        System.setProperty("karaf.history", tmp.newFile().getPath());
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        PrintStream ps = new PrintStream(out, true);
+        Session session = factory.create(new ByteArrayInputStream(keys.getBytes(StandardCharsets.UTF_8)), ps, ps,
+                null, "UTF-8", null);
+        try {
+            session.currentDir(dir);
+            session.execute(command);
+        } catch (Exception e) {
+            ps.println(e);
+        } finally {
+            session.close();
+            System.setProperties(previousProperties);
+        }
+        return out.toString();
+    }
+
+    // An absolute glob that matches only path, with '/' as separator as a user types it
+    private static String glob(Path path) {
+        String name = path.toString().replace(File.separatorChar, '/');
+        return name.substring(0, name.length() - 1) + "?";
+    }
+
+    @Test(timeout = 60000)
+    public void lessOnATerminalChecksItsArgumentsOnce() throws Exception {
+        String output = less("less secret.txt", "q");
+        assertTrue(output, output.contains(SECRET));
+        assertEquals(Collections.singletonList("less " + uri(secret)), checked);
+
+        checked.clear();
+        deny = true;
+        output = less("less secret.txt", "q");
+        assertFalse(output, output.contains(SECRET));
+        assertTrue(output, output.contains("Insufficient credentials"));
+        assertEquals(Collections.singletonList("less " + uri(secret)), checked);
+    }
+
+    // :e opens a prompt, where the user types a file, resolved against the current directory, or a glob
+    @Test(timeout = 60000)
+    public void lessOpensAllowedFilesFromItsPrompt() throws Exception {
+        Path nested = Files.createDirectory(dir.resolve("sub")).resolve("nested.txt");
+        Files.write(nested, (SECRET + "-nested\n").getBytes(StandardCharsets.UTF_8));
+        String[][] cases = {
+                {"secret.txt", uri(secret)},
+                {"sub/nested.txt", uri(nested)},
+                {glob(secret), uri(secret)},
+                {glob(nested), uri(nested)},
+                {"secret.tx?", uri(secret)}};
+        for (String[] c : cases) {
+            checked.clear();
+            String output = less("echo hello | less", ":e" + c[0] + "\rq");
+            assertTrue(c[0] + ": " + output, output.contains(SECRET));
+            assertEquals(c[0], Collections.singletonList("less " + c[1]), checked);
+        }
+    }
+
+    @Test(timeout = 60000)
+    public void lessDoesNotOpenDeniedFilesFromItsPrompt() throws Exception {
+        deny = true;
+        Path other = dir.resolve("other.txt");
+        Files.write(other, (SECRET + "-other\n").getBytes(StandardCharsets.UTF_8));
+        String[][] cases = {
+                {"secret.txt", uri(secret)},
+                {glob(secret), uri(secret)},
+                {"secret.tx?", uri(secret)},
+                {"*.txt", uri(other), uri(secret)}};
+        for (String[] c : cases) {
+            checked.clear();
+            // Then :n, :p and :x go to the next, previous and first file, and = shows the current one
+            String output = less("echo hello | less", ":e" + c[0] + "\r:n:p:x=q");
+            assertFalse(c[0] + ": " + output, output.contains(SECRET));
+            // The pager is still there, and hasn't failed
+            assertTrue(c[0] + ": " + output, output.contains("hello") && !output.contains("Exception"));
+            // It says so as for a file that doesn't exist, in a message cut at the width of the terminal
+            if (!glob(secret).equals(c[0])) {
+                assertTrue(c[0] + ": " + output, output.contains(c[0] + " not found"));
+            }
+            if (!"secret.txt".equals(c[0])) {
+                // A glob doesn't tell the names of the denied files it matches
+                assertFalse(c[0] + ": " + output, output.contains("secret.txt") || output.contains("other.txt"));
+            }
+            List<String> expected = new ArrayList<>(Arrays.asList(c).subList(1, c.length));
+            expected.replaceAll(location -> "less " + location);
+            List<String> actual = new ArrayList<>(checked);
+            Collections.sort(actual);
+            assertEquals(c[0], expected, actual);
+        }
     }
 
     @Test

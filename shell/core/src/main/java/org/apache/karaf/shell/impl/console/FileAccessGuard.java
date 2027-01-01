@@ -18,27 +18,41 @@
  */
 package org.apache.karaf.shell.impl.console;
 
+import java.io.FileNotFoundException;
 import java.io.IOException;
+import java.io.InputStream;
 import java.net.URI;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Consumer;
 
 import org.apache.felix.gogo.jline.Builtin;
 import org.apache.felix.gogo.jline.Posix;
+import org.apache.felix.gogo.jline.Shell;
 import org.apache.felix.service.command.CommandProcessor;
 import org.apache.felix.service.command.CommandSession;
+import org.apache.felix.service.command.Process;
+import org.jline.builtins.Less;
 import org.jline.builtins.Options;
+import org.jline.builtins.Source;
+import org.jline.builtins.Source.PathSource;
+import org.jline.builtins.Source.URLSource;
+import org.jline.terminal.Terminal;
 
 /**
  * Gogo's file built-ins ({@code cat}, {@code grep}, {@code ls}, {@code tac}...) open any file, directory or URL given
- * as argument, with the permissions of the Karaf process. These subclasses pass each of them to a {@link Check} before
- * the built-in opens it. Standard input isn't checked, so piping the output of a command into {@code grep},
- * {@code less} or {@code wc} keeps working for every user.
+ * as argument, with the permissions of the Karaf process, and the {@code less} pager opens more files from its prompt.
+ * These subclasses pass each of them to a {@link Check} before it is opened. Standard input isn't checked, so piping
+ * the output of a command into {@code grep}, {@code less} or {@code wc} keeps working for every user.
  */
 final class FileAccessGuard {
 
@@ -66,6 +80,24 @@ final class FileAccessGuard {
     }
 
     static class GuardedPosix extends Posix {
+
+        // Same as Posix.less() in Gogo, so that the arguments are parsed the same way
+        private static final String[] LESS_USAGE = {
+                "less -  file pager",
+                "Usage: less [OPTIONS] [FILES]",
+                "  -? --help                    Show help",
+                "  -e --quit-at-eof             Exit on second EOF",
+                "  -E --QUIT-AT-EOF             Exit on EOF",
+                "  -F --quit-if-one-screen      Exit if entire file fits on first screen",
+                "  -q --quiet --silent          Silent mode",
+                "  -Q --QUIET --SILENT          Completely  silent",
+                "  -S --chop-long-lines         Do not fold long lines",
+                "  -i --ignore-case             Search ignores lowercase case",
+                "  -I --IGNORE-CASE             Search ignores all case",
+                "  -x --tabs                    Set tab stops",
+                "  -N --LINE-NUMBERS            Display line number for each line",
+                "     --no-init                 Disable terminal initialization",
+                "     --no-keypad               Disable keypad handling"};
 
         private final Check check;
 
@@ -96,6 +128,141 @@ final class FileAccessGuard {
                 }
             }
             return opt;
+        }
+
+        // Same as Posix.less() in Gogo, except for the pager: on a terminal, less starts a GuardedLess, which checks
+        // the files opened from its prompt, and gives it the current directory. Without a terminal, there is no
+        // prompt: Gogo copies the files to the output, and parseOptions() checks them.
+        @Override
+        protected void less(CommandSession session, Process process, String[] argv) throws Exception {
+            if (!process.isTty(1)) {
+                super.less(session, process, argv);
+                return;
+            }
+            Options opt = parseOptions(session, LESS_USAGE, argv);
+            List<Source> sources = new ArrayList<>();
+            if (opt.args().isEmpty()) {
+                opt.args().add("-");
+            }
+            for (String arg : opt.args()) {
+                if ("-".equals(arg)) {
+                    sources.add(new StdInSource(process));
+                } else {
+                    sources.add(new PathSource(session.currentDir().resolve(arg), arg));
+                }
+            }
+            // parseOptions() has checked the arguments
+            Less less = new GuardedLess(Shell.getTerminal(session), session.currentDir(),
+                    location -> check.check(session, "less", location), sources);
+            less.quitAtFirstEof = opt.isSet("QUIT-AT-EOF");
+            less.quitAtSecondEof = opt.isSet("quit-at-eof");
+            less.quiet = opt.isSet("quiet");
+            less.veryQuiet = opt.isSet("QUIET");
+            less.chopLongLines = opt.isSet("chop-long-lines");
+            less.ignoreCaseAlways = opt.isSet("IGNORE-CASE");
+            less.ignoreCaseCond = opt.isSet("ignore-case");
+            if (opt.isSet("tabs")) {
+                less.tabs(Collections.singletonList(opt.getNumber("tabs")));
+            }
+            less.printLineNumbers = opt.isSet("LINE-NUMBERS");
+            less.quitIfOneScreen = opt.isSet("quit-if-one-screen");
+            less.noInit = opt.isSet("no-init");
+            less.noKeypad = opt.isSet("no-keypad");
+            less.run(sources);
+        }
+    }
+
+    /**
+     * JLine's pager opens more files from its prompt: {@code :e} adds a file, or the files that a glob matches, and
+     * {@code :n}, {@code :p} and {@code :x} go to them. It gives no hook before it opens a file, but it opens every
+     * file with {@link #openSource()}, right after {@code :e} has added it. This pager removes there the files that
+     * the check refuses, before any of them is opened. The user sees a refused file as a file that doesn't exist,
+     * and a glob doesn't tell the names of the refused files that it matches.
+     */
+    static class GuardedLess extends Less {
+
+        private final Consumer<String> check;
+        // The files already allowed, so that each file is checked once, as the arguments of a built-in are
+        private final Set<Source> allowed = Collections.newSetFromMap(new IdentityHashMap<>());
+
+        /**
+         * @param check gets the absolute URI of each file, and throws a {@link SecurityException} to refuse it
+         * @param allowed the files already checked
+         */
+        GuardedLess(Terminal terminal, Path currentDir, Consumer<String> check, Collection<Source> allowed) {
+            super(terminal, currentDir);
+            this.check = check;
+            this.allowed.addAll(allowed);
+        }
+
+        @Override
+        protected void openSource() throws IOException {
+            Source current = sources.get(sourceIdx);
+            boolean currentRefused = false;
+            for (Iterator<Source> it = sources.iterator(); it.hasNext();) {
+                Source source = it.next();
+                if (!isAllowed(source)) {
+                    it.remove();
+                    currentRefused |= source == current;
+                }
+            }
+            if (currentRefused) {
+                sourceIdx = Math.min(sourceIdx, sources.size() - 1);
+                // As for a file that doesn't exist: :e goes back to the file it was showing and says it's not found
+                throw new FileNotFoundException(current.getName());
+            }
+            for (int i = 0; i < sources.size(); i++) {
+                if (sources.get(i) == current) {
+                    sourceIdx = i;
+                }
+            }
+            super.openSource();
+        }
+
+        private boolean isAllowed(Source source) {
+            if (allowed.contains(source)) {
+                return true;
+            }
+            if (!(source instanceof PathSource || source instanceof URLSource)) {
+                // Standard input, or the help text
+                return true;
+            }
+            // JLine keeps the path or URL to itself. less names the files given as argument by the argument, and :e
+            // makes the URL from the name, resolved against the current directory; a file matched by a glob is named
+            // by its path.
+            Path path = currentDir.resolve(source.getName());
+            try {
+                check.accept(location(path));
+            } catch (SecurityException e) {
+                return false;
+            }
+            allowed.add(source);
+            return true;
+        }
+    }
+
+    // Same as the one of Posix in Gogo, which is private: the standard input of less
+    private static class StdInSource implements Source {
+
+        private final Process process;
+
+        StdInSource(Process process) {
+            this.process = process;
+        }
+
+        @Override
+        public String getName() {
+            return null;
+        }
+
+        @Override
+        public InputStream read() {
+            return process.in();
+        }
+
+        @Override
+        public Long lines() {
+            return null;
         }
     }
 
@@ -140,11 +307,15 @@ final class FileAccessGuard {
             } else {
                 path = cwd.resolve(arg);
             }
-            return path.toAbsolutePath().normalize().toUri().toString();
+            return location(path);
         } catch (RuntimeException e) {
             // The built-in fails on it too, but check what was asked for anyway
             return arg;
         }
+    }
+
+    static String location(Path path) {
+        return path.toAbsolutePath().normalize().toUri().toString();
     }
 
     private static Set<String> set(String... values) {
