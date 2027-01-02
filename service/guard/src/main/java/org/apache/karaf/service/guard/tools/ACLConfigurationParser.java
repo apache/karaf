@@ -17,6 +17,7 @@
 package org.apache.karaf.service.guard.tools;
 
 import java.util.*;
+import java.util.regex.Pattern;
 
 import org.apache.karaf.service.guard.impl.GuardProxyCatalog;
 
@@ -352,7 +353,11 @@ public class ACLConfigurationParser {
         for (int i = 0; i < regexArgs.size(); i++) {
             if (params[i] == null)
                 return false;
-            if (!params[i].toString().trim().matches(regexArgs.get(i))) {
+            // Match in DOTALL mode so that '.' also matches line terminators. Without it, an argument
+            // that contains a line break would not match a rule such as foo[/.*-p.*/], and the rule
+            // would be skipped in favour of a less specific one, even though it was meant to apply.
+            if (!Pattern.compile(regexArgs.get(i), Pattern.DOTALL)
+                    .matcher(params[i].toString().trim()).matches()) {
                 return false;
             }
         }
