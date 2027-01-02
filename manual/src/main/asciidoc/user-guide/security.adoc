@@ -518,7 +518,7 @@ By default, Apache Karaf defines the following commands ACLs:
  Without this, any user able to log in (including a `viewer`) could read `etc/users.properties` (clear text passwords by default),
  `etc/host.key` or any other file the Karaf process can access, fetch `file:`/`http(s):` URLs (`shell:cat`, `shell:sort`, `shell:source`),
  or write arbitrary files (`shell:tac`, `shell:history`).
- In addition, the `.file` rule controls the files, directories and URLs given as argument to the file built-ins (`cat`, `grep`, `head`, `tail`, `less`, `ls`, `sort`, `wc`, `cd` and `tac`),
+ In addition, the `.file` rule controls the files, directories and URLs given as argument to the file built-ins (`cat`, `grep`, `head`, `tail`, `less`, `ls`, `sort`, `wc`, `cd` and `tac`), and the files opened from the prompt of the `less` pager (`:e`),
  for the users allowed to run them: only the users with `admin` role can access them, and this is also the default when no rule matches `.file`,
  so an `etc/` kept from an older version is covered too. Reading standard input isn't checked.
  The other `shell:*` commands can be executed by any user.
