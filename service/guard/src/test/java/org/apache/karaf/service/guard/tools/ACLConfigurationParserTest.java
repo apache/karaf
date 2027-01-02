@@ -180,6 +180,26 @@ public class ACLConfigurationParserTest {
         }
     }
 
+    @Test
+    public void testArgumentRuleWithLineBreak() throws Exception {
+        // an argument rule that reserves a command to admin must keep applying when one of the
+        // arguments contains a line break, otherwise a line break lets the less specific rule win
+        Dictionary<String, Object> config = load(
+                "alias[/.*(-p|--persist).*/] = admin",
+                "alias = viewer",
+                "repo-remove[/.*[-][u].*/] = admin",
+                "repo-remove = viewer");
+
+        assertCommandRole("viewer", config, "alias", "foo = { echo foo }");
+        assertCommandRole("admin", config, "alias", "-p", "foo = { echo foo }");
+        assertCommandRole("admin", config, "alias", "-p", "foo = foo\necho injected");
+        assertCommandRole("admin", config, "alias", "foo = foo\necho injected", "--persist");
+
+        assertCommandRole("viewer", config, "repo-remove", "my-repo");
+        assertCommandRole("admin", config, "repo-remove", "-u", "my-repo");
+        assertCommandRole("admin", config, "repo-remove", "-u", "my-repo", "version\n");
+    }
+
     private static List<String> startLevelRoles(Dictionary<String, Object> config, String bundleId, int level) {
         List<String> roles = new ArrayList<>();
         ACLConfigurationParser.getRolesForInvocation("setStartLevel", new Object[] { bundleId, level },
