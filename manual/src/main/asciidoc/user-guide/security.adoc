@@ -510,8 +510,9 @@ By default, Apache Karaf defines the following commands ACLs:
 * `etc/org.apache.karaf.command.acl.instance.cfg` configuration file defines the ACL for `instance:*` commands.
  The `instance:list` and `instance:status` commands require the `viewer` role, whereas all other `instance:*` commands require the `admin` role.
 * `etc/org.apache.karaf.command.acl.jaas.cfg` configuration file defines the ACL for `jaas:*` commands.
- Only the users with `admin` role can execute `jaas:update` command. The other `jaas:*` commands can be executed by any
- user.
+ Only the users with `admin` role can execute the `jaas:update` command. `jaas:realm-add` and `jaas:module-add` are restricted to the `admin` role too:
+ unlike the user, group and role commands, which queue their changes until `jaas:update`, they change the registered realms at once.
+ The other `jaas:*` commands can be executed by any user.
 * `etc/org.apache.karaf.command.acl.kar.cfg` configuration file defines the ACL for `kar:*` commands.
  Only the users with `admin` role can execute `kar:install` and `kar:uninstall` commands. The other `kar:*` commands
  can be executed by any user.

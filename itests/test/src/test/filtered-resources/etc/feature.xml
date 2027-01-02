@@ -532,7 +532,11 @@
             <config name="org.apache.karaf.command.acl.jaas">
                 #
                 # This configuration file defines the ACLs for commands in the jaas subshell
-                # Jaas commands commands have no effect until update is called.
+                # Most jaas commands only queue changes that take effect when update is called.
+                # realm-add and module-add change the registered realms at once, so they are
+                # restricted like update.
+                module-add = admin
+                realm-add = admin
                 update = admin
             </config>
             <bundle start-level="30" start="true">mvn:org.apache.karaf.jaas/org.apache.karaf.jaas.command/${project.version}</bundle>
