@@ -101,4 +101,31 @@ public class ACLConfigurationParserTest {
                 ACLConfigurationParser.getRolesForInvocation("barr", new Object [] {42}, new String [] {"int"}, config, roles10));
         assertEquals(Collections.singletonList("rg"), roles10);
     }
+
+    @Test
+    public void testArgumentRuleWithLineBreak() {
+        // an argument rule that reserves a command to admin must keep applying when one of the
+        // arguments contains a line break, otherwise a line break lets the less specific rule win
+        Dictionary<String, Object> config = new Hashtable<>();
+        config.put("alias[/.*(-p|--persist).*/]", "admin");
+        config.put("alias", "viewer");
+        config.put("repo-remove[/.*[-][u].*/]", "admin");
+        config.put("repo-remove", "viewer");
+
+        assertEquals(Collections.singletonList("viewer"), rolesFor(config, "alias", "foo = { echo foo }"));
+        assertEquals(Collections.singletonList("admin"), rolesFor(config, "alias", "-p", "foo = { echo foo }"));
+        assertEquals(Collections.singletonList("admin"), rolesFor(config, "alias", "-p", "foo = foo\necho injected"));
+        assertEquals(Collections.singletonList("admin"), rolesFor(config, "alias", "foo = foo\necho injected", "--persist"));
+
+        assertEquals(Collections.singletonList("viewer"), rolesFor(config, "repo-remove", "my-repo"));
+        assertEquals(Collections.singletonList("admin"), rolesFor(config, "repo-remove", "-u", "my-repo"));
+        assertEquals(Collections.singletonList("admin"), rolesFor(config, "repo-remove", "-u", "my-repo", "version\n"));
+    }
+
+    // the shell checks the string representation of the arguments list
+    private static List<String> rolesFor(Dictionary<String, Object> config, String command, String... args) {
+        List<String> roles = new ArrayList<>();
+        ACLConfigurationParser.getRolesForInvocation(command, new Object[] { Arrays.asList(args).toString() }, null, config, roles);
+        return roles;
+    }
 }
